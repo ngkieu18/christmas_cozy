@@ -1,0 +1,2709 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Giáng Sinh Ấm Áp 3D & Mèo Con</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Quicksand bo tròn dễ thương -->
+    <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+    <!-- Three.js & OrbitControls (r128) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Quicksand', sans-serif;
+            background-color: #140f1a;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        #canvas-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+        }
+
+        /* Kính mờ ấm áp Glassmorphism */
+        .glass-panel {
+            background: rgba(32, 22, 29, 0.78);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 205, 155, 0.24);
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+        }
+
+        /* Thanh trượt tùy chỉnh ấm áp */
+        input[type=range] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        input[type=range]::-webkit-slider-runnable-track {
+            background: rgba(255, 165, 100, 0.28);
+            height: 7px;
+            border-radius: 999px;
+        }
+
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -5px;
+            background: linear-gradient(135deg, #ffb347, #ff6b35);
+            height: 17px;
+            width: 17px;
+            border-radius: 50%;
+            border: 2px solid #fff3e0;
+            box-shadow: 0 0 10px rgba(255, 120, 40, 0.85);
+            transition: transform 0.15s ease;
+        }
+
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+
+        /* Hiệu ứng nút bấm hoạt hình mềm */
+        .cute-btn {
+            transition: all 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .cute-btn:hover {
+            transform: translateY(-2px) scale(1.03);
+        }
+        .cute-btn:active {
+            transform: translateY(1px) scale(0.96);
+        }
+
+        /* Nhãn thông báo nổi 2D */
+        @keyframes floatUp {
+            0% { opacity: 0; transform: translate(-50%, 12px) scale(0.82); }
+            18% { opacity: 1; transform: translate(-50%, 0px) scale(1.04); }
+            82% { opacity: 1; transform: translate(-50%, -20px) scale(1); }
+            100% { opacity: 0; transform: translate(-50%, -34px) scale(0.86); }
+        }
+        .floating-toast {
+            animation: floatUp 1.8s ease-out forwards;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Container 3D chính -->
+    <div id="canvas-container"></div>
+
+    <!-- Tooltip gợi ý nhẹ khi rê chuột lên mèo hoặc đồ chơi -->
+    <div id="hover-tooltip" class="fixed z-30 pointer-events-none hidden px-3 py-1.5 rounded-xl bg-stone-900/90 border border-amber-300/40 text-amber-100 text-xs font-semibold shadow-xl backdrop-blur-md transition-opacity duration-150">
+    </div>
+
+    <!-- Lớp bong bóng chat nhỏ bay lên -->
+    <div id="toast-layer" class="fixed inset-0 pointer-events-none z-20 overflow-hidden"></div>
+
+    <!-- HEADER GÓC TRÊN TRÁI: Tiêu đề gọn gàng, thoáng đãng -->
+    <div class="fixed top-3.5 left-3.5 z-10 pointer-events-none">
+        <div class="glass-panel px-4 py-2.5 rounded-2xl pointer-events-auto flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 flex items-center justify-center text-xl shadow-lg shadow-orange-500/30">
+                🎄
+            </div>
+            <div>
+                <h1 class="text-amber-100 font-bold text-sm sm:text-base leading-tight tracking-wide">
+                    Giáng Sinh Ấm Áp & Mèo Con
+                </h1>
+                <p class="text-amber-200/75 text-[11px] sm:text-xs font-medium">
+                    Chạm vào mèo con, đoàn tàu gỗ & các món đồ chơi dưới gốc cây
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- NÚT ĐIỀU KHIỂN GÓC TRÊN PHẢI: Nhạc nền Music Box, Hiệu ứng Âm thanh & Góc nhìn -->
+    <div class="fixed top-3.5 right-3.5 z-10 hidden sm:flex items-center gap-2">
+        <button id="btn-bgm" class="cute-btn glass-panel px-3.5 py-2 rounded-2xl text-amber-100 text-xs sm:text-sm font-semibold flex items-center gap-1.5 hover:border-amber-300/50" title="Bật/Tắt nhạc nền Hộp nhạc Giáng sinh êm dịu">
+            <span id="bgm-icon">🎵</span>
+            <span id="bgm-text" class="hidden lg:inline">Music Box: Tắt</span>
+        </button>
+        <button id="btn-sound" class="cute-btn glass-panel px-3 py-2 rounded-2xl text-amber-100 text-xs sm:text-sm font-semibold flex items-center gap-1.5 hover:border-amber-300/50" title="Bật/Tắt âm thanh hiệu ứng">
+            <span id="sound-icon">🔊</span>
+            <span class="hidden xl:inline">SFX</span>
+        </button>
+        <button id="btn-reset-cam" class="cute-btn glass-panel px-3 py-2 rounded-2xl text-amber-100 text-xs sm:text-sm font-semibold flex items-center gap-1.5 hover:border-amber-300/50" title="Đặt lại góc nhìn toàn cảnh">
+            <span>🎥</span>
+            <span class="hidden lg:inline">Góc chuẩn</span>
+        </button>
+    </div>
+
+    <!-- THANH ĐIỀU KHIỂN CHÍNH PHÍA DƯỚI NHỎ GỌN -->
+    <div class="fixed bottom-3.5 left-1/2 -translate-x-1/2 z-10 w-[95%] max-w-xl">
+        <div class="glass-panel rounded-3xl px-3.5 py-2.5 sm:px-5 sm:py-3 flex flex-wrap items-center justify-between gap-2.5">
+            
+            <!-- 1. Chế độ đèn cây thông -->
+            <button id="btn-lights" class="cute-btn px-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/30 flex items-center gap-1.5">
+                <span id="lights-icon">✨</span>
+                <span id="lights-label">Đèn: Nhấp nháy</span>
+            </button>
+
+            <!-- 2. Thanh trượt độ ấm lò sưởi -->
+            <div class="flex items-center gap-2 flex-1 min-w-[135px] max-w-[205px] bg-black/25 px-3 py-1.5 rounded-2xl border border-amber-500/15">
+                <span class="text-sm" title="Độ ấm lò sưởi">🔥</span>
+                <div class="flex flex-col w-full">
+                    <div class="flex justify-between text-[10px] text-amber-200/90 font-semibold mb-0.5">
+                        <span>Ánh lửa</span>
+                        <span id="fire-val-label">70%</span>
+                    </div>
+                    <input id="slider-fire" type="range" min="0" max="150" value="105" class="w-full">
+                </div>
+            </div>
+
+            <!-- 3. Gọi Mèo + Nút phụ Mobile -->
+            <div class="flex items-center gap-1.5 ml-auto sm:ml-0">
+                <button id="btn-call-cat" class="cute-btn px-3.5 py-2 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-400 to-rose-400 text-stone-900 font-bold text-xs sm:text-sm shadow-lg shadow-orange-500/35 flex items-center gap-1.5">
+                    <span>🐾</span>
+                    <span>Gọi Mèo</span>
+                </button>
+
+                <button id="btn-bgm-mobile" class="sm:hidden cute-btn p-2 rounded-2xl bg-white/10 text-amber-100 text-xs" title="Nhạc Music Box">
+                    🎵
+                </button>
+                <button id="btn-reset-cam-mobile" class="sm:hidden cute-btn p-2 rounded-2xl bg-white/10 text-amber-100 text-xs" title="Góc nhìn chuẩn">
+                    🎥
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // ============================================================================
+        // 1. HỆ THỐNG ÂM THANH WEB AUDIO API THUẦN TÚY
+        // ============================================================================
+        const SoundFX = {
+            ctx: null,
+            sfxEnabled: true,
+            bgmEnabled: false,
+            bgmTimer: null,
+            bgmStep: 0,
+
+            init() {
+                if (!this.ctx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) this.ctx = new AudioCtx();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            },
+
+            playTone(freq, duration = 0.35, type = 'sine', vol = 0.12, delay = 0, slideTo = null) {
+                if (!this.sfxEnabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime + delay;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now);
+                if (slideTo) {
+                    osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration * 0.85);
+                }
+
+                gain.gain.setValueAtTime(0.0001, now);
+                gain.gain.linearRampToValueAtTime(vol, now + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+
+                osc.start(now);
+                osc.stop(now + duration + 0.02);
+            },
+
+            // Bộ đệm nhiễu trắng dùng tạo hơi thở & tiếng gừ gừ (purr) chân thực cho mèo con
+            _noiseBuffer: null,
+            _getNoiseBuffer() {
+                if (!this.ctx) return null;
+                if (!this._noiseBuffer) {
+                    const bufferSize = this.ctx.sampleRate * 1.0;
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = Math.random() * 2 - 1;
+                    }
+                    this._noiseBuffer = buffer;
+                }
+                return this._noiseBuffer;
+            },
+
+            // Tổng hợp 1 tiếng kêu "me-o-w" bằng mô phỏng dây thanh quản & bộ lọc khoang miệng (Vocal Formant)
+            _synthesizeKittenSyllable(startTime, duration, pitchMult = 1.0, volume = 0.42) {
+                const ctx = this.ctx;
+                const endTime = startTime + duration;
+
+                // 1. Dây thanh quản mèo con (kết hợp sóng răng cưa giàu họa âm & sóng tam giác ấm)
+                const glottalSaw = ctx.createOscillator();
+                const glottalTri = ctx.createOscillator();
+                glottalSaw.type = 'sawtooth';
+                glottalTri.type = 'triangle';
+
+                // Đường cong cao độ tự nhiên của mèo con: nhích lên khi há miệng "me-a" rồi hạ ấm xuống "o-w"
+                const fStart = 450 * pitchMult;
+                const fPeak = 790 * pitchMult;
+                const fMid = 710 * pitchMult;
+                const fEnd = 410 * pitchMult;
+
+                [glottalSaw, glottalTri].forEach((osc) => {
+                    osc.frequency.setValueAtTime(fStart, startTime);
+                    osc.frequency.exponentialRampToValueAtTime(fPeak, startTime + duration * 0.24);
+                    osc.frequency.exponentialRampToValueAtTime(fMid, startTime + duration * 0.58);
+                    osc.frequency.exponentialRampToValueAtTime(fEnd, endTime);
+                });
+
+                // Độ rung thanh quản tự nhiên (Vibrato + âm rung đặc trưng của mèo con)
+                const vibrato = ctx.createOscillator();
+                const vibratoGain = ctx.createGain();
+                vibrato.type = 'sine';
+                vibrato.frequency.setValueAtTime(7.5, startTime);
+                vibratoGain.gain.setValueAtTime(11 * pitchMult, startTime);
+                vibrato.connect(vibratoGain);
+                vibratoGain.connect(glottalSaw.frequency);
+                vibratoGain.connect(glottalTri.frequency);
+
+                const sawMix = ctx.createGain();
+                const triMix = ctx.createGain();
+                sawMix.gain.value = 0.68;
+                triMix.gain.value = 0.42;
+
+                const glottalBus = ctx.createGain();
+                glottalSaw.connect(sawMix);
+                glottalTri.connect(triMix);
+                sawMix.connect(glottalBus);
+                triMix.connect(glottalBus);
+
+                // Thêm chút hơi thở nhẹ qua mũi/miệng để âm thanh sống động như mèo thật
+                const noiseBuf = this._getNoiseBuffer();
+                let breathSrc = null;
+                if (noiseBuf) {
+                    breathSrc = ctx.createBufferSource();
+                    breathSrc.buffer = noiseBuf;
+                    breathSrc.loop = true;
+                    const breathFilter = ctx.createBiquadFilter();
+                    breathFilter.type = 'bandpass';
+                    breathFilter.frequency.value = 2400;
+                    breathFilter.Q.value = 1.8;
+                    const breathGain = ctx.createGain();
+                    breathGain.gain.value = 0.05;
+                    breathSrc.connect(breathFilter);
+                    breathFilter.connect(breathGain);
+                    breathGain.connect(glottalBus);
+                }
+
+                // 2. Mô phỏng khoang miệng mèo mở ra rồi khép lại ("M - E - A - O - W") bằng 3 Formant song song
+                const formantSum = ctx.createGain();
+
+                // Âm nền ấm của cổ họng
+                const bodyFilter = ctx.createBiquadFilter();
+                bodyFilter.type = 'lowpass';
+                bodyFilter.frequency.setValueAtTime(860 * pitchMult, startTime);
+                const bodyGain = ctx.createGain();
+                bodyGain.gain.value = 0.16;
+                glottalBus.connect(bodyFilter);
+                bodyFilter.connect(bodyGain);
+                bodyGain.connect(formantSum);
+
+                // Formant 1 (độ mở hàm: khép 'm' -> mở rộng 'e/a' -> tròn môi 'o/w')
+                const f1 = ctx.createBiquadFilter();
+                f1.type = 'bandpass';
+                f1.Q.value = 3.8;
+                f1.frequency.setValueAtTime(340, startTime);
+                f1.frequency.exponentialRampToValueAtTime(1180, startTime + duration * 0.28);
+                f1.frequency.exponentialRampToValueAtTime(490, endTime);
+                const f1Gain = ctx.createGain();
+                f1Gain.gain.value = 0.58;
+                glottalBus.connect(f1);
+                f1.connect(f1Gain);
+                f1Gain.connect(formantSum);
+
+                // Formant 2 (vị trí lưỡi tạo sắc thái meo dễ thương)
+                const f2 = ctx.createBiquadFilter();
+                f2.type = 'bandpass';
+                f2.Q.value = 4.4;
+                f2.frequency.setValueAtTime(960, startTime);
+                f2.frequency.exponentialRampToValueAtTime(2520, startTime + duration * 0.25);
+                f2.frequency.exponentialRampToValueAtTime(1060, endTime);
+                const f2Gain = ctx.createGain();
+                f2Gain.gain.value = 0.50;
+                glottalBus.connect(f2);
+                f2.connect(f2Gain);
+                f2Gain.connect(formantSum);
+
+                // Formant 3 (âm mũi thanh mảnh đặc trưng của mèo nhỏ)
+                const f3 = ctx.createBiquadFilter();
+                f3.type = 'bandpass';
+                f3.Q.value = 5.0;
+                f3.frequency.setValueAtTime(3350, startTime);
+                f3.frequency.exponentialRampToValueAtTime(3750, startTime + duration * 0.3);
+                f3.frequency.exponentialRampToValueAtTime(3100, endTime);
+                const f3Gain = ctx.createGain();
+                f3Gain.gain.value = 0.22;
+                glottalBus.connect(f3);
+                f3.connect(f3Gain);
+                f3Gain.connect(formantSum);
+
+                // 3. Làm mượt dải cao & đường bao âm lượng tự nhiên
+                const smoothLP = ctx.createBiquadFilter();
+                smoothLP.type = 'lowpass';
+                smoothLP.frequency.value = 5200;
+
+                const masterEnv = ctx.createGain();
+                masterEnv.gain.setValueAtTime(0.0001, startTime);
+                masterEnv.gain.linearRampToValueAtTime(volume * 0.45, startTime + duration * 0.07); // âm mũi 'm'
+                masterEnv.gain.linearRampToValueAtTime(volume, startTime + duration * 0.24);        // bật tiếng 'eo'
+                masterEnv.gain.exponentialRampToValueAtTime(volume * 0.55, startTime + duration * 0.68);
+                masterEnv.gain.exponentialRampToValueAtTime(0.0001, endTime);
+
+                formantSum.connect(smoothLP);
+                smoothLP.connect(masterEnv);
+                masterEnv.connect(ctx.destination);
+
+                glottalSaw.start(startTime);
+                glottalTri.start(startTime);
+                vibrato.start(startTime);
+                if (breathSrc) breathSrc.start(startTime);
+
+                const stopAt = endTime + 0.03;
+                glottalSaw.stop(stopAt);
+                glottalTri.stop(stopAt);
+                vibrato.stop(stopAt);
+                if (breathSrc) breathSrc.stop(stopAt);
+            },
+
+            // Tiếng mèo con kêu "mewo~ mewo~" chân thực kèm tiếng gừ gừ (purr) dễ thương
+            playMeow() {
+                if (!this.sfxEnabled) return;
+                this.init();
+                if (!this.ctx) return;
+
+                const now = this.ctx.currentTime;
+                // Biến thiên cao độ nhẹ mỗi lần bấm để mèo kêu tự nhiên không bị lặp máy móc
+                const randPitch = 0.95 + Math.random() * 0.14;
+
+                // Âm thứ nhất ngắn làm nũng + âm thứ hai ngân dài đáng yêu
+                this._synthesizeKittenSyllable(now, 0.33, randPitch * 1.04, 0.36);
+                this._synthesizeKittenSyllable(now + 0.38, 0.48, randPitch * 0.97, 0.42);
+
+                // Tiếng gừ gừ (purr ~26Hz) êm nhẹ ngay sau tiếng meo
+                const purrStart = now + 0.84;
+                const purrDur = 0.55;
+                const purrOsc = this.ctx.createOscillator();
+                const purrLfo = this.ctx.createOscillator();
+                const purrMod = this.ctx.createGain();
+                const purrEnv = this.ctx.createGain();
+                const purrFilter = this.ctx.createBiquadFilter();
+
+                purrOsc.type = 'sawtooth';
+                purrOsc.frequency.setValueAtTime(54, purrStart);
+
+                purrLfo.type = 'sine';
+                purrLfo.frequency.setValueAtTime(26, purrStart);
+                purrMod.gain.setValueAtTime(0.04, purrStart);
+
+                purrFilter.type = 'lowpass';
+                purrFilter.frequency.setValueAtTime(220, purrStart);
+
+                purrEnv.gain.setValueAtTime(0.001, purrStart);
+                purrEnv.gain.linearRampToValueAtTime(0.055, purrStart + 0.12);
+                purrEnv.gain.exponentialRampToValueAtTime(0.0001, purrStart + purrDur);
+
+                purrLfo.connect(purrMod);
+                purrMod.connect(purrEnv.gain);
+                purrOsc.connect(purrFilter);
+                purrFilter.connect(purrEnv);
+                purrEnv.connect(this.ctx.destination);
+
+                purrOsc.start(purrStart);
+                purrLfo.start(purrStart);
+                purrOsc.stop(purrStart + purrDur + 0.02);
+                purrLfo.stop(purrStart + purrDur + 0.02);
+            },
+
+            // Tiếng còi tàu gỗ "Tu Tu~" dễ thương
+            playTrainWhistle() {
+                if (!this.sfxEnabled) return;
+                this.playTone(587.33, 0.24, 'triangle', 0.11, 0);
+                this.playTone(739.99, 0.24, 'sine', 0.09, 0);
+
+                this.playTone(587.33, 0.38, 'triangle', 0.12, 0.28);
+                this.playTone(739.99, 0.38, 'sine', 0.10, 0.28);
+            },
+
+            // Giai điệu ngắn khi bấm vào Hộp nhạc Người Tuyết
+            playSnowmanChime() {
+                const tune = [783.99, 880.0, 783.99, 659.25, 1046.5];
+                tune.forEach((f, i) => this.playTone(f, 0.38, 'sine', 0.09, i * 0.12));
+            },
+
+            // Tiếng nảy boing vui nhộn cho Bánh Gừng / Hộp quà
+            playToyBounce() {
+                this.playTone(320, 0.18, 'triangle', 0.13, 0, 680);
+                this.playTone(880, 0.22, 'sine', 0.08, 0.09);
+            },
+
+            // Tiếng chuông pha lê cho Quả cầu tuyết
+            playCrystalBell() {
+                this.playTone(1046.5, 0.4, 'sine', 0.09, 0);
+                this.playTone(1318.5, 0.5, 'sine', 0.09, 0.08);
+                this.playTone(1567.98, 0.6, 'triangle', 0.07, 0.16);
+            },
+
+            // Tiếng chuông nhỏ thông thường
+            playSoftChime() {
+                this.playTone(880, 0.28, 'sine', 0.08, 0);
+                this.playTone(1174.66, 0.36, 'sine', 0.08, 0.08);
+            },
+
+            // Nhạc nền Music Box Giáng Sinh êm dịu
+            toggleMusicBox() {
+                this.bgmEnabled = !this.bgmEnabled;
+                if (this.bgmEnabled) {
+                    this.init();
+                    this.bgmStep = 0;
+                    const melody = [
+                        { f: 392.00, d: 0.45 }, { f: 523.25, d: 0.45 }, { f: 523.25, d: 0.25 }, { f: 587.33, d: 0.25 },
+                        { f: 523.25, d: 0.25 }, { f: 493.88, d: 0.25 }, { f: 440.00, d: 0.45 }, { f: 440.00, d: 0.45 },
+                        { f: 440.00, d: 0.45 }, { f: 587.33, d: 0.45 }, { f: 587.33, d: 0.25 }, { f: 659.25, d: 0.25 },
+                        { f: 587.33, d: 0.25 }, { f: 523.25, d: 0.25 }, { f: 493.88, d: 0.45 }, { f: 392.00, d: 0.45 },
+                        { f: 392.00, d: 0.45 }, { f: 659.25, d: 0.45 }, { f: 659.25, d: 0.25 }, { f: 698.46, d: 0.25 },
+                        { f: 659.25, d: 0.25 }, { f: 587.33, d: 0.25 }, { f: 523.25, d: 0.45 }, { f: 440.00, d: 0.45 },
+                        { f: 392.00, d: 0.25 }, { f: 392.00, d: 0.25 }, { f: 440.00, d: 0.45 }, { f: 587.33, d: 0.45 },
+                        { f: 493.88, d: 0.45 }, { f: 523.25, d: 0.90 }, { f: 0, d: 0.50 }
+                    ];
+
+                    const playNext = () => {
+                        if (!this.bgmEnabled) return;
+                        const note = melody[this.bgmStep % melody.length];
+                        if (note.f > 0 && this.ctx) {
+                            const prevSfx = this.sfxEnabled;
+                            this.sfxEnabled = true;
+                            this.playTone(note.f, note.d * 1.4, 'sine', 0.045, 0);
+                            this.playTone(note.f * 2, note.d * 0.9, 'sine', 0.018, 0.01);
+                            this.sfxEnabled = prevSfx;
+                        }
+                        this.bgmStep++;
+                        this.bgmTimer = setTimeout(playNext, note.d * 950);
+                    };
+                    playNext();
+                } else {
+                    if (this.bgmTimer) clearTimeout(this.bgmTimer);
+                }
+                return this.bgmEnabled;
+            }
+        };
+
+        // ============================================================================
+        // 2. BIẾN TOÀN CỤC THREE.JS & TRẠNG THÁI KHUNG CẢNH
+        // ============================================================================
+        let scene, camera, renderer, controls, clock;
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        // Toạ độ gốc của cây thông để đồng bộ đường ray tàu hỏa & cành cây
+        const TREE_POS = new THREE.Vector3(0.65, 0.08, -1.35);
+
+        // Chế độ đèn & lửa
+        let treeLightMode = 0; // 0: Nhấp nháy, 1: Sáng lung linh, 2: Tắt nghỉ
+        let fireIntensityFactor = 1.05;
+
+        // Các nguồn sáng & thành phần môi trường
+        let starMesh, starGlowLight;
+        let fireMainLight, fireFillLight, roomWarmLight;
+        let snowSystem;
+        const fairyLights = [];
+        const treeGlowLights = [];
+        const fireParticles = [];
+        const emberParticles = [];
+
+        // Mèo con
+        let catRoot, catBodyGroup, catHeadGroup, catTailGroup, catPawRightGroup, catPawLeftGroup;
+        let toyBaubleGroup;
+        const catClickableMeshes = [];
+        const catState = {
+            isJumping: false,
+            jumpTime: 0,
+            jumpDuration: 0.95,
+            playBaubleVel: 0,
+            playBaubleAngle: 0
+        };
+
+        // Hệ thống Đồ chơi & Hộp quà mở sẵn dưới gốc cây
+        const interactiveToyMeshes = [];
+        const decoGiftBoxes = [];
+
+        // Trạng thái Đoàn Tàu Hỏa Gỗ Mini chạy quanh gốc cây ngay từ đầu
+        const trainSystem = {
+            trackGroup: null,
+            trainGroup: null,
+            engineCar: null,
+            wagon1: null,
+            wagon2: null,
+            smokeAnchor: null,
+            wheels: [],
+            smokePuffs: [],
+            angle: 1.15,
+            baseSpeed: 0.78,
+            boostTimer: 0,
+            bounceVel: 0,
+            bounceY: 0,
+            smokeTimer: 0,
+            trackRadius: 1.48,
+            engineWorldPos: new THREE.Vector3()
+        };
+
+        // Các món đồ chơi hoạt động mở sẵn trên thảm quanh gốc cây
+        const openToys = {
+            snowman: null,      // Hộp nhạc Người Tuyết xoay tròn
+            gingerbread: null,  // Bánh Gừng nhảy múa vẫy tay
+            snowglobe: null     // Quả cầu tuyết pha lê phát sáng
+        };
+
+        // ============================================================================
+        // 3. VẬT LIỆU PHONG CÁCH ĐẤT SÉT HOẠT HÌNH (CLAY-TOON STYLIZED)
+        // ============================================================================
+        function clayMat(color, roughness = 0.72, metalness = 0.04, extra = {}) {
+            return new THREE.MeshStandardMaterial({
+                color,
+                roughness,
+                metalness,
+                ...extra
+            });
+        }
+
+        function shinyMat(color, roughness = 0.18, metalness = 0.55, extra = {}) {
+            return new THREE.MeshStandardMaterial({
+                color,
+                roughness,
+                metalness,
+                ...extra
+            });
+        }
+
+        let glowDotTexture;
+        let bulbHaloTexture;
+
+        function createGlowDotTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+            grad.addColorStop(0.4, 'rgba(255, 240, 190, 0.85)');
+            grad.addColorStop(1, 'rgba(255, 220, 150, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 64, 64);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // Texture hào quang trung tính mềm dịu giúp giữ nguyên màu gốc của từng bóng đèn, không bị cháy sáng trắng
+        function createBulbHaloTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0, 'rgba(255, 255, 255, 0.75)');
+            grad.addColorStop(0.35, 'rgba(255, 255, 255, 0.32)');
+            grad.addColorStop(0.7, 'rgba(255, 255, 255, 0.08)');
+            grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 64, 64);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // ============================================================================
+        // 4. KHỞI TẠO KHUNG CẢNH 3D CHÍNH
+        // ============================================================================
+        function initScene() {
+            const container = document.getElementById('canvas-container');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x16101c);
+            scene.fog = new THREE.FogExp2(0x16101c, 0.021);
+
+            camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(6.8, 5.2, 8.6);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.outputEncoding = THREE.sRGBEncoding;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.14;
+            container.appendChild(renderer.domElement);
+
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.target.set(0.1, 1.8, 0.0);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.06;
+            controls.minDistance = 3.8;
+            controls.maxDistance = 15.5;
+            controls.maxPolarAngle = Math.PI / 2 - 0.04;
+            controls.minPolarAngle = 0.22;
+            controls.minAzimuthAngle = -Math.PI * 0.22;
+            controls.maxAzimuthAngle = Math.PI * 0.70;
+            controls.update();
+
+            clock = new THREE.Clock();
+            glowDotTexture = createGlowDotTexture();
+            bulbHaloTexture = createBulbHaloTexture();
+
+            setupLighting();
+            buildCozyRoom();
+            buildWindowAndNightSnow();
+            buildFireplaceAndFire();
+            buildCuteChristmasTree();
+            buildActiveToysAndOpenGifts();
+            buildCuteKitten();
+
+            window.addEventListener('resize', onWindowResize);
+            setupInteractions();
+        }
+
+        // ============================================================================
+        // 5. ÁNH SÁNG ẤM ÁP & CĂN PHÒNG GỖ ĐẤT SÉT (CLAY-TOON COZY ROOM)
+        // ============================================================================
+        function setupLighting() {
+            const hemiLight = new THREE.HemisphereLight(0x7082bd, 0x3b2316, 0.45);
+            scene.add(hemiLight);
+
+            const moonLight = new THREE.DirectionalLight(0x8bb8ff, 0.35);
+            moonLight.position.set(3.2, 6.5, -7.5);
+            scene.add(moonLight);
+
+            roomWarmLight = new THREE.PointLight(0xffcfa0, 0.48, 22, 1.6);
+            roomWarmLight.position.set(2.5, 6.2, 3.5);
+            scene.add(roomWarmLight);
+
+            fireMainLight = new THREE.PointLight(0xff7b29, 2.25, 18, 1.5);
+            fireMainLight.position.set(-2.55, 1.15, 0.75);
+            fireMainLight.castShadow = true;
+            fireMainLight.shadow.mapSize.width = 1024;
+            fireMainLight.shadow.mapSize.height = 1024;
+            fireMainLight.shadow.camera.near = 0.3;
+            fireMainLight.shadow.camera.far = 16;
+            fireMainLight.shadow.bias = -0.002;
+            scene.add(fireMainLight);
+
+            fireFillLight = new THREE.PointLight(0xffaa44, 0.95, 9.5, 1.8);
+            fireFillLight.position.set(-1.2, 1.5, 1.2);
+            scene.add(fireFillLight);
+        }
+
+        function buildCozyRoom() {
+            const roomGroup = new THREE.Group();
+
+            // Sàn gỗ ấm áp
+            const floorBase = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.35, 9.8), clayMat(0x5b3722, 0.8));
+            floorBase.position.set(0.3, -0.18, 0.3);
+            floorBase.receiveShadow = true;
+            roomGroup.add(floorBase);
+
+            const plankColors = [0x7c4b2b, 0x885332, 0x704225, 0x925b38];
+            const plankCount = 12;
+            const plankWidth = 9.6 / plankCount;
+            for (let i = 0; i < plankCount; i++) {
+                const plank = new THREE.Mesh(
+                    new THREE.BoxGeometry(plankWidth - 0.04, 0.05, 9.56),
+                    clayMat(plankColors[i % plankColors.length], 0.68)
+                );
+                plank.position.set(-4.5 + plankWidth * 0.5 + i * plankWidth, 0.01, 0.3);
+                plank.receiveShadow = true;
+                roomGroup.add(plank);
+            }
+
+            // Hai bức tường góc ấm cúng
+            const wallMat = clayMat(0xf4e3cf, 0.88);
+            const wainscotMat = clayMat(0xd9bfa3, 0.82);
+
+            const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 6.4, 9.8), wallMat);
+            leftWall.position.set(-4.45, 3.05, 0.3);
+            leftWall.receiveShadow = true;
+            roomGroup.add(leftWall);
+
+            const leftSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.38, 1.35, 9.82), wainscotMat);
+            leftSkirt.position.set(-4.42, 0.65, 0.3);
+            leftSkirt.receiveShadow = true;
+            roomGroup.add(leftSkirt);
+
+            // Tường sau chừa ô cửa sổ (X = 1.85, Y = 3.15)
+            const backWallLeft = new THREE.Mesh(new THREE.BoxGeometry(5.0, 6.4, 0.32), wallMat);
+            backWallLeft.position.set(-2.0, 3.05, -4.45);
+            backWallLeft.receiveShadow = true;
+            roomGroup.add(backWallLeft);
+
+            const backWallRight = new THREE.Mesh(new THREE.BoxGeometry(2.0, 6.4, 0.32), wallMat);
+            backWallRight.position.set(4.2, 3.05, -4.45);
+            backWallRight.receiveShadow = true;
+            roomGroup.add(backWallRight);
+
+            const backWallBottom = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.9, 0.32), wallMat);
+            backWallBottom.position.set(1.85, 0.95, -4.45);
+            backWallBottom.receiveShadow = true;
+            roomGroup.add(backWallBottom);
+
+            const backWallTop = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.85, 0.32), wallMat);
+            backWallTop.position.set(1.85, 5.32, -4.45);
+            backWallTop.receiveShadow = true;
+            roomGroup.add(backWallTop);
+
+            const backSkirt = new THREE.Mesh(new THREE.BoxGeometry(9.82, 1.35, 0.38), wainscotMat);
+            backSkirt.position.set(0.3, 0.65, -4.42);
+            backSkirt.receiveShadow = true;
+            roomGroup.add(backSkirt);
+
+            const cornerPillar = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.26, 0.26, 6.45, 16),
+                clayMat(0xc8a482, 0.78)
+            );
+            cornerPillar.position.set(-4.4, 3.05, -4.4);
+            roomGroup.add(cornerPillar);
+
+            // Thảm tròn mềm mại có tua rua trải rộng dưới cây thông & chỗ mèo ngồi
+            const rugGroup = new THREE.Group();
+            rugGroup.position.set(0.25, 0.035, 0.15);
+
+            const rugOuter = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 2.9, 0.055, 52), clayMat(0xb83b3b, 0.92));
+            rugOuter.receiveShadow = true;
+            rugGroup.add(rugOuter);
+
+            const rugMid = new THREE.Mesh(new THREE.CylinderGeometry(2.38, 2.42, 0.068, 52), clayMat(0xf5e6cc, 0.94));
+            rugMid.receiveShadow = true;
+            rugGroup.add(rugMid);
+
+            const rugInnerRing = new THREE.Mesh(new THREE.CylinderGeometry(1.94, 1.96, 0.076, 52), clayMat(0x3f7a58, 0.92));
+            rugInnerRing.receiveShadow = true;
+            rugGroup.add(rugInnerRing);
+
+            const rugCenter = new THREE.Mesh(new THREE.CylinderGeometry(1.72, 1.74, 0.084, 52), clayMat(0xfaf0dc, 0.95));
+            rugCenter.receiveShadow = true;
+            rugGroup.add(rugCenter);
+
+            const tasselMat = clayMat(0xf5e6cc, 0.9);
+            for (let i = 0; i < 32; i++) {
+                const ang = (i / 32) * Math.PI * 2;
+                const tassel = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), tasselMat);
+                tassel.scale.set(1, 0.5, 1.45);
+                tassel.position.set(Math.cos(ang) * 2.95, -0.01, Math.sin(ang) * 2.95);
+                tassel.rotation.y = -ang;
+                rugGroup.add(tassel);
+            }
+            roomGroup.add(rugGroup);
+
+            // Vòng nguyệt quế trên tường
+            const wreathGroup = new THREE.Group();
+            wreathGroup.position.set(-4.24, 3.85, -2.35);
+            wreathGroup.rotation.y = Math.PI / 2;
+
+            const wreathRing = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.14, 14, 28), clayMat(0x2f7d4c, 0.78));
+            wreathRing.castShadow = true;
+            wreathGroup.add(wreathRing);
+
+            const berryMat = shinyMat(0xe63946, 0.25, 0.2);
+            for (let i = 0; i < 8; i++) {
+                const a = (i / 8) * Math.PI * 2;
+                const berry = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), berryMat);
+                berry.position.set(Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0.12);
+                wreathGroup.add(berry);
+            }
+            const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 12), clayMat(0xe63946, 0.5));
+            bowCenter.position.set(0, 0.46, 0.15);
+            wreathGroup.add(bowCenter);
+
+            roomGroup.add(wreathGroup);
+            scene.add(roomGroup);
+        }
+
+        // ============================================================================
+        // 6. CỬA SỔ ĐÊM ĐÔNG TUYẾT RƠI & LÒ SƯỞI ÁNH LỬA BẬP BÙNG
+        // ============================================================================
+        function buildWindowAndNightSnow() {
+            const winGroup = new THREE.Group();
+            const winX = 1.85, winY = 3.15, winZ = -4.45;
+            const frameWoodMat = clayMat(0x6e4228, 0.72);
+            const sillWoodMat = clayMat(0x825032, 0.68);
+
+            const sill = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.18, 0.56), sillWoodMat);
+            sill.position.set(winX, 1.88, winZ + 0.08);
+            sill.castShadow = true;
+            sill.receiveShadow = true;
+            winGroup.add(sill);
+
+            for (let i = 0; i < 5; i++) {
+                const snowPuff = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.22 + (i % 2) * 0.06, 14, 12),
+                    clayMat(0xeef6ff, 0.9)
+                );
+                snowPuff.scale.set(1.4, 0.55, 0.8);
+                snowPuff.position.set(winX - 1.0 + i * 0.5, 1.98, winZ - 0.15);
+                winGroup.add(snowPuff);
+            }
+
+            const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.95, 0.2, 0.42), frameWoodMat);
+            topBar.position.set(winX, 4.4, winZ);
+            winGroup.add(topBar);
+
+            const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.55, 0.42), frameWoodMat);
+            leftBar.position.set(winX - 1.36, 3.15, winZ);
+            winGroup.add(leftBar);
+
+            const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 2.55, 0.42), frameWoodMat);
+            rightBar.position.set(winX + 1.36, 3.15, winZ);
+            winGroup.add(rightBar);
+
+            const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.45, 0.22), frameWoodMat);
+            crossV.position.set(winX, 3.15, winZ);
+            winGroup.add(crossV);
+
+            const crossH = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.11, 0.22), frameWoodMat);
+            crossH.position.set(winX, 3.18, winZ);
+            winGroup.add(crossH);
+
+            const glassPane = new THREE.Mesh(
+                new THREE.PlaneGeometry(2.65, 2.45),
+                new THREE.MeshPhysicalMaterial({
+                    color: 0xaad4ff,
+                    transparent: true,
+                    opacity: 0.13,
+                    roughness: 0.1
+                })
+            );
+            glassPane.position.set(winX, 3.15, winZ + 0.02);
+            winGroup.add(glassPane);
+
+            const curtainMat = clayMat(0xc44545, 0.86);
+            [-1.48, 1.48].forEach((offsetX) => {
+                const curtain = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 2.85, 14), curtainMat);
+                curtain.scale.set(1, 1, 0.55);
+                curtain.position.set(winX + offsetX, 3.1, winZ + 0.22);
+                curtain.castShadow = true;
+                winGroup.add(curtain);
+            });
+
+            const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 3.5, 12), clayMat(0x5c3620, 0.6));
+            rod.rotation.z = Math.PI / 2;
+            rod.position.set(winX, 4.56, winZ + 0.22);
+            winGroup.add(rod);
+
+            const nightBackdrop = new THREE.Mesh(
+                new THREE.PlaneGeometry(7.5, 5.8),
+                new THREE.MeshBasicMaterial({ color: 0x0b1528 })
+            );
+            nightBackdrop.position.set(winX, 3.2, winZ - 2.9);
+            winGroup.add(nightBackdrop);
+
+            const moonMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.32, 20, 20),
+                new THREE.MeshBasicMaterial({ color: 0xfff6d6 })
+            );
+            moonMesh.position.set(winX + 0.72, 3.85, winZ - 2.5);
+            winGroup.add(moonMesh);
+
+            const hillMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(2.4, 24, 16),
+                new THREE.MeshLambertMaterial({ color: 0x3b5378 })
+            );
+            hillMesh.scale.set(1.8, 0.55, 0.6);
+            hillMesh.position.set(winX - 0.3, 1.45, winZ - 2.2);
+            winGroup.add(hillMesh);
+
+            // Hạt tuyết rơi ngoài cửa sổ
+            const snowCount = 130;
+            const snowGeo = new THREE.BufferGeometry();
+            const snowPositions = new Float32Array(snowCount * 3);
+            const snowSpeeds = [];
+
+            for (let i = 0; i < snowCount; i++) {
+                snowPositions[i * 3] = winX + (Math.random() - 0.5) * 4.2;
+                snowPositions[i * 3 + 1] = 1.4 + Math.random() * 3.8;
+                snowPositions[i * 3 + 2] = winZ - 0.45 - Math.random() * 2.0;
+                snowSpeeds.push({
+                    vy: 0.35 + Math.random() * 0.45,
+                    swayOffset: Math.random() * Math.PI * 2,
+                    swayAmp: 0.15 + Math.random() * 0.25
+                });
+            }
+            snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+
+            const snowMat = new THREE.PointsMaterial({
+                size: 0.13,
+                map: glowDotTexture,
+                transparent: true,
+                depthWrite: false,
+                opacity: 0.92
+            });
+
+            snowSystem = new THREE.Points(snowGeo, snowMat);
+            snowSystem.userData = { speeds: snowSpeeds, winX };
+            winGroup.add(snowSystem);
+
+            scene.add(winGroup);
+        }
+
+        function buildFireplaceAndFire() {
+            const fpGroup = new THREE.Group();
+            fpGroup.position.set(-3.92, 0, 0.75);
+
+            const stoneBaseMat = clayMat(0x8d827a, 0.86);
+            const brickRedMat = clayMat(0xa84c3a, 0.82);
+            const brickWarmMat = clayMat(0xba5d47, 0.82);
+            const darkInsideMat = clayMat(0x1f1615, 0.95);
+            const woodMantelMat = clayMat(0x633a22, 0.7);
+
+            const hearthBase = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.22, 2.85), stoneBaseMat);
+            hearthBase.position.set(0.22, 0.11, 0);
+            hearthBase.receiveShadow = true;
+            hearthBase.castShadow = true;
+            fpGroup.add(hearthBase);
+
+            const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.9, 0.62), brickRedMat);
+            leftPillar.position.set(0.05, 1.15, -0.95);
+            leftPillar.castShadow = true;
+            leftPillar.receiveShadow = true;
+            fpGroup.add(leftPillar);
+
+            const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(1.05, 1.9, 0.62), brickRedMat);
+            rightPillar.position.set(0.05, 1.15, 0.95);
+            rightPillar.castShadow = true;
+            rightPillar.receiveShadow = true;
+            fpGroup.add(rightPillar);
+
+            const topHeader = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.58, 2.52), brickRedMat);
+            topHeader.position.set(0.05, 2.12, 0);
+            topHeader.castShadow = true;
+            topHeader.receiveShadow = true;
+            fpGroup.add(topHeader);
+
+            const backFireWall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.65, 1.36), darkInsideMat);
+            backFireWall.position.set(-0.28, 1.02, 0);
+            fpGroup.add(backFireWall);
+
+            const decoBricks = [
+                [0.56, 0.55, -0.95], [0.56, 1.05, -0.95], [0.56, 1.55, -0.95],
+                [0.56, 0.55, 0.95],  [0.56, 1.05, 0.95],  [0.56, 1.55, 0.95],
+                [0.56, 2.08, -0.55], [0.56, 2.12, 0],     [0.56, 2.08, 0.55]
+            ];
+            decoBricks.forEach((pos, idx) => {
+                const b = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.12, 0.24, 0.42),
+                    idx % 2 === 0 ? brickWarmMat : stoneBaseMat
+                );
+                b.position.set(pos[0], pos[1], pos[2]);
+                b.castShadow = true;
+                fpGroup.add(b);
+            });
+
+            const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.82, 3.8, 1.75), clayMat(0x9a4938, 0.85));
+            chimney.position.set(-0.06, 4.35, 0);
+            chimney.castShadow = true;
+            chimney.receiveShadow = true;
+            fpGroup.add(chimney);
+
+            const mantel = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.22, 2.86), woodMantelMat);
+            mantel.position.set(0.16, 2.46, 0);
+            mantel.castShadow = true;
+            mantel.receiveShadow = true;
+            fpGroup.add(mantel);
+
+            // Tất Giáng sinh treo lò sưởi
+            [-0.72, 0.05].forEach((zPos, i) => {
+                const stocking = new THREE.Group();
+                stocking.position.set(0.82, 2.25, zPos);
+                stocking.rotation.x = (i === 0 ? 0.08 : -0.06);
+
+                const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.14, 14), clayMat(0xfaf3e8, 0.9));
+                stocking.add(cuff);
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 14), clayMat(0xd9383a, 0.8));
+                leg.position.y = -0.22;
+                stocking.add(leg);
+                const foot = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 12), clayMat(0xd9383a, 0.8));
+                foot.scale.set(1, 0.85, 1.45);
+                foot.position.set(0, -0.36, 0.1);
+                stocking.add(foot);
+                fpGroup.add(stocking);
+            });
+
+            // Nến ấm trên bệ lò sưởi
+            const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.34, 14), clayMat(0xfff4dc, 0.6));
+            candle.position.set(0.45, 2.74, 0.92);
+            fpGroup.add(candle);
+            const candleFlame = new THREE.Mesh(
+                new THREE.SphereGeometry(0.045, 10, 10),
+                new THREE.MeshBasicMaterial({ color: 0xffcc44 })
+            );
+            candleFlame.scale.set(0.8, 1.6, 0.8);
+            candleFlame.position.set(0.45, 2.96, 0.92);
+            fpGroup.add(candleFlame);
+
+            // Củi & Than hồng
+            const logMat = clayMat(0x4a2a18, 0.88);
+            const emberBed = new THREE.Mesh(
+                new THREE.SphereGeometry(0.42, 16, 12),
+                new THREE.MeshStandardMaterial({
+                    color: 0x3b1208,
+                    emissive: 0xff4500,
+                    emissiveIntensity: 0.9,
+                    roughness: 0.9
+                })
+            );
+            emberBed.scale.set(0.75, 0.25, 1.35);
+            emberBed.position.set(0.18, 0.25, 0);
+            fpGroup.add(emberBed);
+
+            const log1 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.05, 12), logMat);
+            log1.rotation.x = Math.PI / 2;
+            log1.rotation.z = 0.15;
+            log1.position.set(0.18, 0.34, 0);
+            fpGroup.add(log1);
+
+            const log2 = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.95, 12), logMat);
+            log2.rotation.x = Math.PI / 2 - 0.22;
+            log2.rotation.z = -0.25;
+            log2.position.set(0.28, 0.42, 0.04);
+            fpGroup.add(log2);
+
+            const flameColors = [0xff4d1a, 0xff7b1a, 0xffae19, 0xffe066];
+            for (let i = 0; i < 20; i++) {
+                const color = flameColors[i % flameColors.length];
+                const radius = 0.11 + Math.random() * 0.11;
+                const mesh = new THREE.Mesh(
+                    new THREE.OctahedronGeometry(radius, 1),
+                    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.88 })
+                );
+                const baseZ = (Math.random() - 0.5) * 0.72;
+                const baseX = 0.12 + (Math.random() - 0.5) * 0.26;
+                mesh.position.set(baseX, 0.42 + Math.random() * 0.5, baseZ);
+                fpGroup.add(mesh);
+
+                fireParticles.push({
+                    mesh, baseX, baseZ,
+                    progress: Math.random(),
+                    speed: 0.85 + Math.random() * 0.75,
+                    swayPhase: Math.random() * Math.PI * 2,
+                    maxHeight: 0.65 + Math.random() * 0.48,
+                    initScale: 0.8 + Math.random() * 0.5
+                });
+            }
+
+            for (let i = 0; i < 10; i++) {
+                const spark = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.025, 6, 6),
+                    new THREE.MeshBasicMaterial({ color: 0xffdd77, transparent: true, opacity: 0.9 })
+                );
+                fpGroup.add(spark);
+                emberParticles.push({
+                    mesh: spark,
+                    baseX: 0.18 + (Math.random() - 0.5) * 0.35,
+                    baseZ: (Math.random() - 0.5) * 0.75,
+                    progress: Math.random(),
+                    speed: 0.45 + Math.random() * 0.45
+                });
+            }
+
+            scene.add(fpGroup);
+        }
+
+        // ============================================================================
+        // 7. CÂY THÔNG NOEL HOẠT HÌNH CLAY-TOON (40 ĐÈN LED XOẮN ỐC & CHÂU TRANG TRÍ)
+        // ============================================================================
+        let treeRootGroup;
+
+        function buildCuteChristmasTree() {
+            treeRootGroup = new THREE.Group();
+            treeRootGroup.position.copy(TREE_POS);
+
+            const trunk = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.28, 0.38, 0.95, 16),
+                clayMat(0x6b3e23, 0.82)
+            );
+            trunk.position.y = 0.45;
+            trunk.castShadow = true;
+            trunk.receiveShadow = true;
+            treeRootGroup.add(trunk);
+
+            const treeSkirt = new THREE.Mesh(
+                new THREE.CylinderGeometry(1.12, 1.26, 0.065, 36),
+                clayMat(0xfff5e4, 0.92)
+            );
+            treeSkirt.position.y = 0.035;
+            treeSkirt.receiveShadow = true;
+            treeRootGroup.add(treeSkirt);
+
+            const tiers = [
+                { y: 1.18, rBottom: 1.58, rTop: 0.55, h: 1.15, color: 0x1e6b43, lobes: 11 },
+                { y: 1.98, rBottom: 1.32, rTop: 0.42, h: 1.08, color: 0x247c4e, lobes: 10 },
+                { y: 2.72, rBottom: 1.02, rTop: 0.30, h: 0.98, color: 0x2c8e5a, lobes: 9 },
+                { y: 3.38, rBottom: 0.72, rTop: 0.08, h: 0.90, color: 0x359f67, lobes: 8 }
+            ];
+
+            tiers.forEach((tier, tIdx) => {
+                const mat = clayMat(tier.color, 0.68, 0.02);
+
+                const mainCone = new THREE.Mesh(
+                    new THREE.CylinderGeometry(tier.rTop, tier.rBottom, tier.h, 24),
+                    mat
+                );
+                mainCone.position.y = tier.y;
+                mainCone.castShadow = true;
+                mainCone.receiveShadow = true;
+                treeRootGroup.add(mainCone);
+
+                const rimTorus = new THREE.Mesh(
+                    new THREE.TorusGeometry(tier.rBottom - 0.11, 0.16, 14, 28),
+                    mat
+                );
+                rimTorus.rotation.x = Math.PI / 2;
+                rimTorus.position.y = tier.y - tier.h * 0.44;
+                rimTorus.castShadow = true;
+                rimTorus.receiveShadow = true;
+                treeRootGroup.add(rimTorus);
+
+                for (let i = 0; i < tier.lobes; i++) {
+                    const ang = (i / tier.lobes) * Math.PI * 2 + tIdx * 0.3;
+                    const puff = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.23 - tIdx * 0.024, 14, 12),
+                        mat
+                    );
+                    puff.scale.set(1.15, 0.78, 1.15);
+                    const rad = tier.rBottom - 0.08;
+                    puff.position.set(Math.cos(ang) * rad, tier.y - tier.h * 0.45, Math.sin(ang) * rad);
+                    puff.castShadow = true;
+                    puff.receiveShadow = true;
+                    treeRootGroup.add(puff);
+                }
+            });
+
+            const topCap = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), clayMat(0x359f67, 0.68));
+            topCap.position.y = 3.82;
+            treeRootGroup.add(topCap);
+
+            // Ngôi sao 5 cánh mũm mĩm phát sáng trên đỉnh cây
+            const starShape = new THREE.Shape();
+            const outerR = 0.34, innerR = 0.16;
+            for (let i = 0; i < 10; i++) {
+                const r = i % 2 === 0 ? outerR : innerR;
+                const a = (i * Math.PI) / 5 - Math.PI / 2;
+                const x = Math.cos(a) * r;
+                const y = -Math.sin(a) * r;
+                if (i === 0) starShape.moveTo(x, y);
+                else starShape.lineTo(x, y);
+            }
+            starShape.closePath();
+
+            const starGeo = new THREE.ExtrudeGeometry(starShape, {
+                depth: 0.1,
+                bevelEnabled: true,
+                bevelSegments: 4,
+                steps: 1,
+                bevelSize: 0.055,
+                bevelThickness: 0.055
+            });
+            starGeo.center();
+
+            starMesh = new THREE.Mesh(
+                starGeo,
+                new THREE.MeshStandardMaterial({
+                    color: 0xffe97f,
+                    emissive: 0xffbe0b,
+                    emissiveIntensity: 1.75,
+                    roughness: 0.2,
+                    metalness: 0.25
+                })
+            );
+            starMesh.position.y = 4.16;
+            treeRootGroup.add(starMesh);
+
+            starGlowLight = new THREE.PointLight(0xffd972, 1.45, 7.0, 1.6);
+            starGlowLight.position.set(0, 4.16, 0);
+            treeRootGroup.add(starGlowLight);
+
+            // Hàm tính bán kính bề mặt ngoài của các tầng thông để dây đèn ôm sát đều, không bị lẹm vào tán lá
+            function getExactTreeSurfaceRadius(y, angle) {
+                let maxR = 0.12;
+                tiers.forEach((tier, tIdx) => {
+                    const yBot = tier.y - tier.h * 0.5;
+                    const yTop = tier.y + tier.h * 0.5;
+
+                    if (y >= yBot - 0.04 && y <= yTop + 0.02) {
+                        const u = THREE.MathUtils.clamp((y - yBot) / tier.h, 0, 1);
+                        const coneR = THREE.MathUtils.lerp(tier.rBottom, tier.rTop, u);
+                        maxR = Math.max(maxR, coneR);
+                    }
+
+                    const yRim = tier.y - tier.h * 0.44;
+                    const dyRim = y - yRim;
+                    if (Math.abs(dyRim) < 0.17) {
+                        const torusR = (tier.rBottom - 0.11) + Math.sqrt(Math.max(0, 0.17 * 0.17 - dyRim * dyRim));
+                        maxR = Math.max(maxR, torusR);
+                    }
+
+                    const puffBaseR = 0.23 - tIdx * 0.024;
+                    const yPuff = tier.y - tier.h * 0.45;
+                    const dyPuff = (y - yPuff) / 0.78;
+                    if (Math.abs(dyPuff) < puffBaseR) {
+                        const sliceR = 1.15 * Math.sqrt(Math.max(0, puffBaseR * puffBaseR - dyPuff * dyPuff));
+                        const rad = tier.rBottom - 0.08;
+                        for (let i = 0; i < tier.lobes; i++) {
+                            const lobeAng = (i / tier.lobes) * Math.PI * 2 + tIdx * 0.3;
+                            const dAng = Math.atan2(Math.sin(angle - lobeAng), Math.cos(angle - lobeAng));
+                            const perp = Math.abs(rad * Math.sin(dAng));
+                            if (perp < sliceR && Math.cos(dAng) > 0) {
+                                const puffOuter = rad * Math.cos(dAng) + Math.sqrt(Math.max(0, sliceR * sliceR - perp * perp));
+                                maxR = Math.max(maxR, puffOuter);
+                            }
+                        }
+                    }
+                });
+                return maxR;
+            }
+
+            // Dây đèn LED 76 bóng nhiều màu tươi tắn, dịu mắt (không bị cháy trắng bởi Tone Mapping)
+            const bulbPalette = [
+                0xff2244, // Đỏ ruby
+                0xffaa00, // Vàng cam ấm
+                0x00b4ff, // Xanh lam ngọc
+                0x00e082, // Xanh lục bảo
+                0xff5d8f, // Hồng dâu
+                0xffe01a, // Vàng chanh ấm
+                0xa855f7  // Tím thạch anh
+            ];
+            const sampleCount = 260;
+            const spiralTurns = 6.5;
+            const sampleY = [];
+            const sampleAngle = [];
+            const exactRadii = [];
+            const smoothRadii = [];
+
+            for (let i = 0; i <= sampleCount; i++) {
+                const t = i / sampleCount;
+                const y = 0.74 + t * 2.94;
+                const angle = t * Math.PI * 2 * spiralTurns;
+                const rExact = getExactTreeSurfaceRadius(y, angle);
+                sampleY.push(y);
+                sampleAngle.push(angle);
+                exactRadii.push(rExact);
+                smoothRadii.push(rExact + 0.032);
+            }
+
+            // Làm mượt độ võng tự nhiên của dây đèn qua mép các tầng lá mà vẫn luôn nổi bên ngoài tán cây
+            for (let pass = 0; pass < 18; pass++) {
+                const next = smoothRadii.slice();
+                for (let i = 1; i < sampleCount; i++) {
+                    const avg = 0.3 * smoothRadii[i - 1] + 0.4 * smoothRadii[i] + 0.3 * smoothRadii[i + 1];
+                    next[i] = Math.max(exactRadii[i] + 0.032, avg);
+                }
+                next[0] = Math.max(exactRadii[0] + 0.032, 0.5 * smoothRadii[0] + 0.5 * smoothRadii[1]);
+                next[sampleCount] = Math.max(
+                    exactRadii[sampleCount] + 0.032,
+                    0.5 * smoothRadii[sampleCount] + 0.5 * smoothRadii[sampleCount - 1]
+                );
+                for (let i = 0; i <= sampleCount; i++) smoothRadii[i] = next[i];
+            }
+
+            const spiralPoints = [];
+            for (let i = 0; i <= sampleCount; i++) {
+                const r = smoothRadii[i];
+                const a = sampleAngle[i];
+                spiralPoints.push(new THREE.Vector3(Math.cos(a) * r, sampleY[i], Math.sin(a) * r));
+            }
+
+            const wireCurve = new THREE.CatmullRomCurve3(spiralPoints);
+            const wireMesh = new THREE.Mesh(
+                new THREE.TubeGeometry(wireCurve, 200, 0.016, 6, false),
+                clayMat(0x164228, 0.75)
+            );
+            treeRootGroup.add(wireMesh);
+
+            // Chia khoảng cách các bóng đèn bằng nhau tuyệt đối theo chiều dài thực của dây (getPointAt)
+            const totalBulbs = 76;
+            for (let i = 0; i < totalBulbs; i++) {
+                const u = (i + 0.5) / totalBulbs;
+                const pos = wireCurve.getPointAt(u);
+                const radialDir = new THREE.Vector2(pos.x, pos.z).normalize();
+                pos.x += radialDir.x * 0.022;
+                pos.z += radialDir.y * 0.022;
+
+                const colorHex = bulbPalette[i % bulbPalette.length];
+
+                const bulb = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.064, 14, 14),
+                    new THREE.MeshStandardMaterial({
+                        color: colorHex,
+                        emissive: colorHex,
+                        emissiveIntensity: 1.15,
+                        roughness: 0.25,
+                        metalness: 0.05
+                    })
+                );
+                bulb.position.copy(pos);
+                treeRootGroup.add(bulb);
+
+                // Quầng sáng hào quang dịu nhẹ ôm sát bóng đèn, giữ rõ sắc màu riêng biệt
+                const haloMat = new THREE.SpriteMaterial({
+                    map: bulbHaloTexture,
+                    color: colorHex,
+                    transparent: true,
+                    opacity: 0.42,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                const halo = new THREE.Sprite(haloMat);
+                halo.position.copy(pos);
+                halo.scale.set(0.22, 0.22, 1);
+                treeRootGroup.add(halo);
+
+                fairyLights.push({
+                    mesh: bulb,
+                    halo,
+                    phase: i * 0.55,
+                    speed: 2.5 + (i % 4) * 0.5
+                });
+            }
+
+            // Ánh sáng hắt nhẹ vừa đủ lên tán lá thông, không làm lóa màu bóng đèn
+            const glowConfigs = [
+                { pos: [1.05, 1.35, 1.05], color: 0xffc978, intensity: 0.45, dist: 4.8 },
+                { pos: [-0.95, 2.25, 0.85], color: 0xffb36b, intensity: 0.40, dist: 4.5 },
+                { pos: [0.25, 1.85, -1.15], color: 0xffda8a, intensity: 0.35, dist: 4.5 }
+            ];
+            glowConfigs.forEach((cfg) => {
+                const gl = new THREE.PointLight(cfg.color, cfg.intensity, cfg.dist, 1.6);
+                gl.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+                treeRootGroup.add(gl);
+                treeGlowLights.push({ light: gl, baseIntensity: cfg.intensity });
+            });
+
+            // Quả châu tròn trang trí đầy đặn quanh các tầng cây thông
+            const baubleColors = [0xe63946, 0xffbe0b, 0x3a86ff, 0xfaf0ca, 0xff70a6, 0x2ec4b6];
+            const baubleCoords = [
+                { y: 0.90, r: 1.44, a: 0.25 }, { y: 0.92, r: 1.43, a: 1.05 },
+                { y: 0.94, r: 1.42, a: 1.78 }, { y: 0.95, r: 1.40, a: 2.35 },
+                { y: 0.88, r: 1.45, a: 3.45 }, { y: 0.94, r: 1.40, a: 4.55 },
+                { y: 0.90, r: 1.44, a: 5.65 },
+                { y: 1.68, r: 1.18, a: 0.10 }, { y: 1.72, r: 1.17, a: 1.22 },
+                { y: 1.69, r: 1.18, a: 2.08 }, { y: 1.66, r: 1.18, a: 2.85 },
+                { y: 1.70, r: 1.14, a: 4.05 }, { y: 1.66, r: 1.18, a: 5.20 },
+                { y: 2.44, r: 0.90, a: 0.20 }, { y: 2.48, r: 0.88, a: 1.52 },
+                { y: 2.44, r: 0.90, a: 3.10 }, { y: 2.46, r: 0.86, a: 4.65 },
+                { y: 3.10, r: 0.58, a: 1.15 }, { y: 3.10, r: 0.58, a: 2.80 },
+                { y: 3.08, r: 0.58, a: 5.00 }
+            ];
+            const capGoldMat = shinyMat(0xffd166, 0.25, 0.75);
+
+            baubleCoords.forEach((bc, idx) => {
+                const bGroup = new THREE.Group();
+                const sphere = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.108, 16, 16),
+                    shinyMat(baubleColors[idx % baubleColors.length], 0.16, 0.55)
+                );
+                sphere.castShadow = true;
+                bGroup.add(sphere);
+
+                const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.04, 10), capGoldMat);
+                cap.position.y = 0.108;
+                bGroup.add(cap);
+
+                bGroup.position.set(Math.cos(bc.a) * bc.r, bc.y, Math.sin(bc.a) * bc.r);
+                treeRootGroup.add(bGroup);
+            });
+
+            scene.add(treeRootGroup);
+        }
+
+        // ============================================================================
+        // 8. ĐỒ CHƠI MỞ SẴN & HOẠT ĐỘNG NGAY TỪ ĐẦU QUANH GỐC CÂY
+        // ============================================================================
+        function buildActiveToysAndOpenGifts() {
+            // 1. Khởi tạo Đoàn Tàu Hỏa Gỗ Mini + Đường ray gỗ chạy ngay lập tức
+            createWoodenTrainAndTrack();
+
+            // 2. Bày sẵn Người Tuyết Hộp Nhạc, Bánh Gừng nhảy múa & Quả Cầu Tuyết Pha Lê trên thảm
+            createOpenActiveToys();
+
+            // 3. Xếp gọn vài hộp quà trang trí xinh xắn (có cả hộp đã mở nắp dựa cạnh bên) dưới tán cây
+            createCozyDecorativeGiftBoxes();
+        }
+
+        // Xây dựng Đường ray gỗ tròn & Đoàn Tàu Hỏa Gỗ Mini hoạt động ngay từ đầu
+        function createWoodenTrainAndTrack() {
+            const R = trainSystem.trackRadius; // 1.48 quanh TREE_POS
+            const trackGroup = new THREE.Group();
+            trackGroup.position.set(TREE_POS.x, 0.09, TREE_POS.z);
+
+            const woodSleeperMat = clayMat(0x7a4b2a, 0.8);
+            const railMetalMat = shinyMat(0xc9b8a6, 0.35, 0.6);
+
+            // 36 thanh tà vẹt gỗ xếp vòng tròn
+            const sleeperCount = 36;
+            for (let i = 0; i < sleeperCount; i++) {
+                const a = (i / sleeperCount) * Math.PI * 2;
+                const sleeper = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.025, 0.08), woodSleeperMat);
+                sleeper.position.set(Math.cos(a) * R, 0.012, Math.sin(a) * R);
+                sleeper.rotation.y = -a;
+                sleeper.receiveShadow = true;
+                trackGroup.add(sleeper);
+            }
+
+            // Hai đường ray trong và ngoài
+            [R - 0.1, R + 0.1].forEach((railR) => {
+                const rail = new THREE.Mesh(new THREE.TorusGeometry(railR, 0.018, 10, 64), railMetalMat);
+                rail.rotation.x = Math.PI / 2;
+                rail.position.y = 0.03;
+                trackGroup.add(rail);
+            });
+
+            scene.add(trackGroup);
+            trainSystem.trackGroup = trackGroup;
+
+            // Nhóm Đoàn Tàu (Đầu máy cổ điển + 2 toa chở kẹo gậy & cây thông nhỏ)
+            const trainGroup = new THREE.Group();
+            trainGroup.position.set(TREE_POS.x, 0.12, TREE_POS.z);
+
+            const redWood = clayMat(0xd9383a, 0.55);
+            const greenWood = clayMat(0x2a8c55, 0.58);
+            const blueWood = clayMat(0x3a86ff, 0.58);
+            const goldWood = shinyMat(0xffbe0b, 0.3, 0.45);
+            const darkWood = clayMat(0x3d281c, 0.75);
+
+            function addWheelsToCar(carGroup, zOffsets) {
+                zOffsets.forEach((zOff) => {
+                    [-0.12, 0.12].forEach((xOff) => {
+                        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.035, 14), goldWood);
+                        wheel.rotation.z = Math.PI / 2;
+                        wheel.position.set(xOff, 0.065, zOff);
+                        carGroup.add(wheel);
+                        trainSystem.wheels.push(wheel);
+                    });
+                });
+            }
+
+            // 1. ĐẦU MÁY XE LỬA (Engine Car)
+            const engineCar = new THREE.Group();
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.48), darkWood);
+            chassis.position.y = 0.09;
+            chassis.castShadow = true;
+            engineCar.add(chassis);
+
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.22, 0.19), redWood);
+            cabin.position.set(0, 0.22, -0.12);
+            cabin.castShadow = true;
+            engineCar.add(cabin);
+
+            const cabinRoof = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.23), goldWood);
+            cabinRoof.position.set(0, 0.34, -0.12);
+            engineCar.add(cabinRoof);
+
+            const boiler = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.26, 16), greenWood);
+            boiler.rotation.x = Math.PI / 2;
+            boiler.position.set(0, 0.20, 0.10);
+            boiler.castShadow = true;
+            engineCar.add(boiler);
+
+            const headLamp = new THREE.Mesh(
+                new THREE.SphereGeometry(0.038, 10, 10),
+                new THREE.MeshStandardMaterial({ color: 0xfff3b0, emissive: 0xffbe0b, emissiveIntensity: 1.5 })
+            );
+            headLamp.position.set(0, 0.21, 0.24);
+            engineCar.add(headLamp);
+
+            const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.032, 0.14, 12), darkWood);
+            chimney.position.set(0, 0.31, 0.15);
+            engineCar.add(chimney);
+
+            const chimneyTop = new THREE.Mesh(new THREE.TorusGeometry(0.046, 0.014, 8, 14), goldWood);
+            chimneyTop.rotation.x = Math.PI / 2;
+            chimneyTop.position.set(0, 0.38, 0.15);
+            engineCar.add(chimneyTop);
+
+            const smokeAnchor = new THREE.Object3D();
+            smokeAnchor.position.set(0, 0.42, 0.15);
+            engineCar.add(smokeAnchor);
+            trainSystem.smokeAnchor = smokeAnchor;
+
+            addWheelsToCar(engineCar, [-0.14, 0.14]);
+            trainSystem.engineCar = engineCar;
+            trainGroup.add(engineCar);
+
+            // 2. TOA THỨ NHẤT: Chở Kẹo Gậy Giáng Sinh & Khối Quà Gỗ
+            const wagon1 = new THREE.Group();
+            const w1Base = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.13, 0.34), blueWood);
+            w1Base.position.y = 0.14;
+            w1Base.castShadow = true;
+            wagon1.add(w1Base);
+
+            const candyStick = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.24, 10), clayMat(0xffffff, 0.4));
+            candyStick.position.set(-0.03, 0.25, 0);
+            candyStick.rotation.x = -0.25;
+            wagon1.add(candyStick);
+            const candyHook = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.026, 8, 12, Math.PI), redWood);
+            candyHook.position.set(-0.03, 0.35, -0.04);
+            wagon1.add(candyHook);
+
+            const miniGift1 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), goldWood);
+            miniGift1.position.set(0.04, 0.24, 0.05);
+            wagon1.add(miniGift1);
+
+            addWheelsToCar(wagon1, [-0.10, 0.10]);
+            trainSystem.wagon1 = wagon1;
+            trainGroup.add(wagon1);
+
+            // 3. TOA THỨ HAI: Chở Cây Thông Gỗ Mini
+            const wagon2 = new THREE.Group();
+            const w2Base = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.12, 0.32), redWood);
+            w2Base.position.y = 0.14;
+            w2Base.castShadow = true;
+            wagon2.add(w2Base);
+
+            const miniTree = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.22, 12), greenWood);
+            miniTree.position.set(0, 0.29, -0.02);
+            wagon2.add(miniTree);
+
+            addWheelsToCar(wagon2, [-0.09, 0.09]);
+            trainSystem.wagon2 = wagon2;
+            trainGroup.add(wagon2);
+
+            // Click vào tàu để hú còi "Tu tu~" và tăng tốc
+            trainGroup.traverse((child) => {
+                if (child.isMesh) {
+                    child.userData.toyType = 'train';
+                    interactiveToyMeshes.push(child);
+                }
+            });
+
+            scene.add(trainGroup);
+            trainSystem.trainGroup = trainGroup;
+        }
+
+        // Tạo 3 món đồ chơi mở sẵn & hoạt động sinh động trên thảm quanh gốc cây
+        function createOpenActiveToys() {
+            // 1. NGƯỜI TUYẾT HỘP NHẠC XOAY TRÒN (bên phải thảm gần cây thông)
+            const snowmanRoot = new THREE.Group();
+            snowmanRoot.position.set(2.22, 0.11, -0.18);
+
+            // Đế hộp nhạc gỗ tròn có khóa lên dây vàng kim
+            const musicBase = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.28, 0.11, 24), clayMat(0x8c2f39, 0.55));
+            musicBase.position.y = 0.055;
+            musicBase.castShadow = true;
+            musicBase.receiveShadow = true;
+            snowmanRoot.add(musicBase);
+
+            const goldRim = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.018, 10, 24), shinyMat(0xffd166, 0.25, 0.65));
+            goldRim.rotation.x = Math.PI / 2;
+            goldRim.position.y = 0.11;
+            snowmanRoot.add(goldRim);
+
+            const spinner = new THREE.Group();
+            spinner.position.y = 0.11;
+
+            const bodyLow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 18, 16), clayMat(0xffffff, 0.68));
+            bodyLow.position.y = 0.14;
+            bodyLow.castShadow = true;
+            spinner.add(bodyLow);
+
+            const bodyHead = new THREE.Mesh(new THREE.SphereGeometry(0.115, 18, 16), clayMat(0xffffff, 0.68));
+            bodyHead.position.y = 0.36;
+            bodyHead.castShadow = true;
+            spinner.add(bodyHead);
+
+            // Mắt than & mũi cà rốt
+            [-0.04, 0.04].forEach((xEye) => {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), clayMat(0x1f1f24, 0.4));
+                eye.position.set(xEye, 0.38, 0.105);
+                spinner.add(eye);
+            });
+
+            const carrot = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.095, 10), clayMat(0xff7b00, 0.6));
+            carrot.rotation.x = Math.PI / 2;
+            carrot.position.set(0, 0.355, 0.14);
+            spinner.add(carrot);
+
+            // Khăn choàng đỏ & mũ chóp dễ thương
+            const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.03, 10, 18), clayMat(0xe63946, 0.7));
+            scarf.rotation.x = Math.PI / 2;
+            scarf.position.y = 0.265;
+            spinner.add(scarf);
+
+            const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 16), clayMat(0x2b2d42, 0.7));
+            hatBrim.position.y = 0.46;
+            spinner.add(hatBrim);
+
+            const topHat = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.11, 16), clayMat(0x2b2d42, 0.7));
+            topHat.position.y = 0.52;
+            spinner.add(topHat);
+
+            snowmanRoot.add(spinner);
+            snowmanRoot.traverse((c) => {
+                if (c.isMesh) {
+                    c.userData.toyType = 'snowman';
+                    interactiveToyMeshes.push(c);
+                }
+            });
+            scene.add(snowmanRoot);
+            openToys.snowman = { group: snowmanRoot, spinner, spinBoost: 1.0, bounceVel: 0, bounceY: 0 };
+
+            // 2. BÁNH GỪNG GINGERBREAD NHẢY MÚA VUI NHỘN (phía trước phải thảm tròn)
+            const gingerRoot = new THREE.Group();
+            gingerRoot.position.set(1.22, 0.11, 0.78);
+            gingerRoot.rotation.y = -0.32;
+
+            const cookiePad = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.23, 0.05, 20), clayMat(0xf5e6cc, 0.85));
+            cookiePad.position.y = 0.025;
+            cookiePad.receiveShadow = true;
+            gingerRoot.add(cookiePad);
+
+            const cookieMat = clayMat(0xc67d3b, 0.76);
+            const icingMat = clayMat(0xfff8f0, 0.5);
+
+            const dancer = new THREE.Group();
+            dancer.position.y = 0.05;
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 14), cookieMat);
+            head.scale.set(1, 1, 0.65);
+            head.position.y = 0.40;
+            head.castShadow = true;
+            dancer.add(head);
+
+            [-0.04, 0.04].forEach((xEye) => {
+                const eye = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), icingMat);
+                eye.position.set(xEye, 0.42, 0.076);
+                dancer.add(eye);
+            });
+
+            const smile = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.009, 8, 12, Math.PI), icingMat);
+            smile.rotation.z = Math.PI;
+            smile.position.set(0, 0.38, 0.078);
+            dancer.add(smile);
+
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.115, 0.20, 14), cookieMat);
+            torso.scale.set(1.12, 1, 0.62);
+            torso.position.y = 0.22;
+            torso.castShadow = true;
+            dancer.add(torso);
+
+            [0.25, 0.185].forEach((yBtn, idx) => {
+                const btn = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), clayMat(idx === 0 ? 0xe63946 : 0x2ec4b6));
+                btn.position.set(0, yBtn, 0.07);
+                dancer.add(btn);
+            });
+
+            const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.17, 10), cookieMat);
+            leftArm.position.set(-0.145, 0.27, 0);
+            leftArm.rotation.z = 0.85;
+            leftArm.castShadow = true;
+            dancer.add(leftArm);
+
+            const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.17, 10), cookieMat);
+            rightArm.position.set(0.145, 0.27, 0);
+            rightArm.rotation.z = -0.85;
+            rightArm.castShadow = true;
+            dancer.add(rightArm);
+
+            [-0.058, 0.058].forEach((xLeg) => {
+                const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.13, 10), cookieMat);
+                leg.position.set(xLeg, 0.07, 0);
+                leg.castShadow = true;
+                dancer.add(leg);
+            });
+
+            gingerRoot.add(dancer);
+            gingerRoot.traverse((c) => {
+                if (c.isMesh) {
+                    c.userData.toyType = 'gingerbread';
+                    interactiveToyMeshes.push(c);
+                }
+            });
+            scene.add(gingerRoot);
+            openToys.gingerbread = { group: gingerRoot, dancer, leftArm, rightArm, jumpBoost: 1.0 };
+
+            // 3. QUẢ CẦU TUYẾT PHA LÊ MINI LẤP LÁNH (bên trái giữa lò sưởi & gốc cây)
+            const globeRoot = new THREE.Group();
+            globeRoot.position.set(-1.18, 0.11, -0.52);
+
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.24, 0.11, 22), clayMat(0x6b3a24, 0.65));
+            base.position.y = 0.055;
+            base.castShadow = true;
+            base.receiveShadow = true;
+            globeRoot.add(base);
+
+            const baseGold = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.016, 10, 22), shinyMat(0xffd166, 0.25, 0.7));
+            baseGold.rotation.x = Math.PI / 2;
+            baseGold.position.y = 0.105;
+            globeRoot.add(baseGold);
+
+            const snowFloor = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.03, 18), clayMat(0xf4f9ff, 0.85));
+            snowFloor.position.y = 0.12;
+            globeRoot.add(snowFloor);
+
+            const innerTree = new THREE.Mesh(
+                new THREE.ConeGeometry(0.095, 0.24, 14),
+                new THREE.MeshStandardMaterial({ color: 0x2ec4b6, emissive: 0x1b998b, emissiveIntensity: 0.65 })
+            );
+            innerTree.position.y = 0.24;
+            globeRoot.add(innerTree);
+
+            const innerStar = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.038, 0),
+                new THREE.MeshBasicMaterial({ color: 0xffe066 })
+            );
+            innerStar.position.y = 0.38;
+            globeRoot.add(innerStar);
+
+            // Hạt tuyết lấp lánh bay xoáy bên trong quả cầu
+            const flakesGroup = new THREE.Group();
+            flakesGroup.position.y = 0.26;
+            for (let i = 0; i < 16; i++) {
+                const f = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.015, 6, 6),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff })
+                );
+                const a = (i / 16) * Math.PI * 2;
+                const r = 0.045 + (i % 3) * 0.045;
+                f.position.set(Math.cos(a) * r, ((i % 4) - 1.5) * 0.048, Math.sin(a) * r);
+                flakesGroup.add(f);
+            }
+            globeRoot.add(flakesGroup);
+
+            const dome = new THREE.Mesh(
+                new THREE.SphereGeometry(0.22, 22, 20),
+                new THREE.MeshPhysicalMaterial({
+                    color: 0xd8f3ff,
+                    transparent: true,
+                    opacity: 0.36,
+                    roughness: 0.06,
+                    metalness: 0.1
+                })
+            );
+            dome.position.y = 0.27;
+            globeRoot.add(dome);
+
+            const globeLight = new THREE.PointLight(0x72efdd, 0.75, 2.8);
+            globeLight.position.y = 0.28;
+            globeRoot.add(globeLight);
+
+            globeRoot.traverse((c) => {
+                if (c.isMesh) {
+                    c.userData.toyType = 'snowglobe';
+                    interactiveToyMeshes.push(c);
+                }
+            });
+            scene.add(globeRoot);
+            openToys.snowglobe = { group: globeRoot, flakesGroup, innerStar, globeLight, swirlBoost: 1.0, bounceVel: 0, bounceY: 0 };
+        }
+
+        // Bày vài hộp quà trang trí mở nắp / xếp gọn xinh xắn dưới tán cây thông
+        function createCozyDecorativeGiftBoxes() {
+            const giftConfigs = [
+                // Hộp quà mở nắp đặt bên cạnh chỗ đồ chơi vừa được lấy ra
+                {
+                    pos: [1.85, 0.08, 0.42],
+                    size: [0.44, 0.34, 0.44],
+                    boxCol: 0xd90429,
+                    ribCol: 0xffd166,
+                    rotY: 0.42,
+                    openLid: true
+                },
+                // Hộp quà xếp gọn bên trong sát gốc thông (không vướng đường ray R=1.48)
+                {
+                    pos: [0.15, 0.09, -0.78],
+                    size: [0.42, 0.36, 0.42],
+                    boxCol: 0x3a86ff,
+                    ribCol: 0xfff3b0,
+                    rotY: -0.35,
+                    openLid: false
+                },
+                {
+                    pos: [1.22, 0.09, -0.82],
+                    size: [0.38, 0.32, 0.38],
+                    boxCol: 0x8338ec,
+                    ribCol: 0x72efdd,
+                    rotY: 0.28,
+                    openLid: false
+                },
+                // Hộp quà mở nắp bên góc trái sau cây thông
+                {
+                    pos: [-0.88, 0.08, -1.55],
+                    size: [0.48, 0.38, 0.48],
+                    boxCol: 0x2a9d8f,
+                    ribCol: 0xffbe0b,
+                    rotY: 0.65,
+                    openLid: true
+                }
+            ];
+
+            giftConfigs.forEach((cfg, idx) => {
+                const root = new THREE.Group();
+                root.position.set(cfg.pos[0], cfg.pos[1], cfg.pos[2]);
+                root.rotation.y = cfg.rotY;
+
+                const [w, h, d] = cfg.size;
+                const boxMat = clayMat(cfg.boxCol, 0.62);
+                const ribMat = shinyMat(cfg.ribCol, 0.28, 0.32);
+
+                const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boxMat);
+                body.position.y = h / 2;
+                body.castShadow = true;
+                body.receiveShadow = true;
+                root.add(body);
+
+                const rib1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, h, 0.075), ribMat);
+                rib1.position.y = h / 2;
+                root.add(rib1);
+
+                const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.075, h, d + 0.03), ribMat);
+                rib2.position.y = h / 2;
+                root.add(rib2);
+
+                // Tạo nắp hộp (đậy trên đỉnh hoặc mở nghiêng dựa dễ thương bên cạnh hộp)
+                const lidGroup = new THREE.Group();
+                const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.08, d + 0.04), boxMat);
+                lidMesh.castShadow = true;
+                lidGroup.add(lidMesh);
+
+                const lidRib1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.09, 0.08), ribMat);
+                lidGroup.add(lidRib1);
+                const lidRib2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, d + 0.06), ribMat);
+                lidGroup.add(lidRib2);
+
+                const knot = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), ribMat);
+                knot.position.y = 0.065;
+                lidGroup.add(knot);
+
+                [-1, 1].forEach((dir) => {
+                    const loop = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.024, 10, 16), ribMat);
+                    loop.position.set(dir * 0.065, 0.09, 0);
+                    loop.rotation.z = dir * -0.35;
+                    lidGroup.add(loop);
+                });
+
+                if (cfg.openLid) {
+                    // Giấy lụa trắng bông nhẹ nhô lên từ lòng hộp đã mở
+                    const tissue = new THREE.Mesh(new THREE.SphereGeometry(w * 0.36, 12, 10), clayMat(0xfff8eb, 0.9));
+                    tissue.scale.set(1.2, 0.45, 1.1);
+                    tissue.position.set(0, h + 0.02, 0);
+                    root.add(tissue);
+
+                    // Nắp hộp mở dựa nghiêng ngay cạnh thân hộp
+                    lidGroup.position.set(w * 0.62, h * 0.48, 0);
+                    lidGroup.rotation.z = -1.12;
+                } else {
+                    lidGroup.position.set(0, h + 0.04, 0);
+                }
+
+                root.add(lidGroup);
+
+                const giftObj = {
+                    root,
+                    baseY: cfg.pos[1],
+                    bounceVel: 0,
+                    bounceY: 0,
+                    index: idx
+                };
+
+                root.traverse((c) => {
+                    if (c.isMesh) {
+                        c.userData.giftBox = giftObj;
+                        interactiveToyMeshes.push(c);
+                    }
+                });
+
+                decoGiftBoxes.push(giftObj);
+                scene.add(root);
+            });
+        }
+
+        // Nhả cụm khói bông gòn trắng tròn trĩnh từ ống khói đầu máy tàu hỏa
+        function spawnTrainCottonSmoke() {
+            if (!trainSystem.smokeAnchor) return;
+            const worldPos = new THREE.Vector3();
+            trainSystem.smokeAnchor.getWorldPosition(worldPos);
+
+            const puff = new THREE.Mesh(
+                new THREE.SphereGeometry(0.055 + Math.random() * 0.025, 12, 10),
+                new THREE.MeshStandardMaterial({
+                    color: 0xffffff,
+                    roughness: 0.92,
+                    transparent: true,
+                    opacity: 0.92
+                })
+            );
+            puff.position.copy(worldPos);
+            scene.add(puff);
+
+            trainSystem.smokePuffs.push({
+                mesh: puff,
+                life: 0,
+                maxLife: 1.45,
+                vy: 0.42 + Math.random() * 0.18,
+                driftX: (Math.random() - 0.5) * 0.18,
+                driftZ: (Math.random() - 0.5) * 0.18
+            });
+        }
+
+        // Phản hồi nảy lên & âm thanh vui tai khi người dùng click vào từng món đồ chơi / hộp quà
+        function interactWithToy(toyType, giftBox = null) {
+            if (giftBox) {
+                giftBox.bounceVel = 2.6;
+                SoundFX.playToyBounce();
+                return;
+            }
+
+            if (toyType === 'train') {
+                trainSystem.boostTimer = 2.4;
+                trainSystem.bounceVel = 2.2;
+                SoundFX.playTrainWhistle();
+                spawnTrainCottonSmoke();
+                spawnTrainCottonSmoke();
+                showFloatingToastAtWorldPos(
+                    trainSystem.engineWorldPos.clone().add(new THREE.Vector3(0, 0.35, 0)),
+                    '🚂 Tu tu~'
+                );
+            } else if (toyType === 'snowman' && openToys.snowman) {
+                openToys.snowman.spinBoost = 2.8;
+                openToys.snowman.bounceVel = 2.5;
+                SoundFX.playSnowmanChime();
+            } else if (toyType === 'gingerbread' && openToys.gingerbread) {
+                openToys.gingerbread.jumpBoost = 2.1;
+                SoundFX.playToyBounce();
+            } else if (toyType === 'snowglobe' && openToys.snowglobe) {
+                openToys.snowglobe.swirlBoost = 3.0;
+                openToys.snowglobe.bounceVel = 2.3;
+                SoundFX.playCrystalBell();
+            }
+        }
+
+        // ============================================================================
+        // 9. CHÚ MÈO CON ĐỘI MŨ NOEL LỆCH (CHỈ KÊU "mewo mewo", NHÌN & VỜN TÀU HỎA)
+        // ============================================================================
+        function buildCuteKitten() {
+            catRoot = new THREE.Group();
+            // Ngồi ấm áp trên thảm tròn, sát cạnh vòng đường ray tàu hỏa (cách đường ray ~0.35m) để ngắm tàu chạy qua cực chuẩn!
+            catRoot.position.set(-0.78, 0.12, 1.05);
+            catRoot.rotation.y = 0.62;
+
+            const furOrange = clayMat(0xf59e42, 0.75);
+            const furDarkStripe = clayMat(0xd97724, 0.78);
+            const furCream = clayMat(0xfff5e6, 0.8);
+            const pinkMat = clayMat(0xff8fab, 0.65);
+            const eyeMat = shinyMat(0x1b141a, 0.1, 0.2);
+            const whiteSparkleMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const redHatMat = clayMat(0xe63946, 0.78);
+
+            catBodyGroup = new THREE.Group();
+            catRoot.add(catBodyGroup);
+
+            const torso = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 20), furOrange);
+            torso.scale.set(1.02, 0.76, 1.32);
+            torso.position.set(0, 0.29, 0);
+            torso.castShadow = true;
+            torso.receiveShadow = true;
+            catBodyGroup.add(torso);
+
+            const chest = new THREE.Mesh(new THREE.SphereGeometry(0.30, 20, 16), furCream);
+            chest.scale.set(0.92, 0.75, 0.95);
+            chest.position.set(0, 0.26, 0.25);
+            catBodyGroup.add(chest);
+
+            [-0.08, 0.12].forEach((zOff) => {
+                const stripe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 10), furDarkStripe);
+                stripe.scale.set(1.25, 0.25, 0.35);
+                stripe.position.set(0, 0.53, zOff);
+                catBodyGroup.add(stripe);
+            });
+
+            const collar = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.036, 12, 24), redHatMat);
+            collar.rotation.x = Math.PI / 2 - 0.35;
+            collar.position.set(0, 0.42, 0.32);
+            catBodyGroup.add(collar);
+
+            const bell = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 14), shinyMat(0xffd166, 0.2, 0.8));
+            bell.position.set(0, 0.32, 0.56);
+            catBodyGroup.add(bell);
+
+            catPawLeftGroup = new THREE.Group();
+            catPawLeftGroup.position.set(0.22, 0.11, 0.48);
+            const pawFL = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 14), furCream);
+            pawFL.scale.set(0.95, 0.68, 1.25);
+            pawFL.castShadow = true;
+            catPawLeftGroup.add(pawFL);
+            catRoot.add(catPawLeftGroup);
+
+            catPawRightGroup = new THREE.Group();
+            catPawRightGroup.position.set(-0.22, 0.11, 0.48);
+            const pawFR = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 14), furCream);
+            pawFR.scale.set(0.95, 0.68, 1.25);
+            pawFR.castShadow = true;
+            catPawRightGroup.add(pawFR);
+            catRoot.add(catPawRightGroup);
+
+            [-0.36, 0.36].forEach((xSide) => {
+                const backPaw = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), furCream);
+                backPaw.scale.set(0.85, 0.65, 1.2);
+                backPaw.position.set(xSide, 0.1, -0.18);
+                backPaw.castShadow = true;
+                catRoot.add(backPaw);
+            });
+
+            catTailGroup = new THREE.Group();
+            catTailGroup.position.set(0, 0.26, -0.48);
+            for (let i = 0; i < 5; i++) {
+                const seg = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.095 - i * 0.006, 14, 12),
+                    i === 4 ? furCream : furOrange
+                );
+                seg.scale.set(1, 1, 1.45);
+                seg.position.set(0, i * 0.085, -i * 0.13);
+                seg.castShadow = true;
+                catTailGroup.add(seg);
+            }
+            catRoot.add(catTailGroup);
+
+            // Đầu mèo
+            catHeadGroup = new THREE.Group();
+            catHeadGroup.position.set(0, 0.56, 0.40);
+            catRoot.add(catHeadGroup);
+
+            const headSphere = new THREE.Mesh(new THREE.SphereGeometry(0.36, 24, 22), furOrange);
+            headSphere.scale.set(1.12, 0.96, 1.0);
+            headSphere.castShadow = true;
+            headSphere.receiveShadow = true;
+            catHeadGroup.add(headSphere);
+
+            [-0.11, 0.11].forEach((xOff) => {
+                const muzzle = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 14), furCream);
+                muzzle.scale.set(1.1, 0.85, 0.8);
+                muzzle.position.set(xOff, -0.07, 0.30);
+                catHeadGroup.add(muzzle);
+            });
+
+            const nose = new THREE.Mesh(new THREE.SphereGeometry(0.042, 12, 10), pinkMat);
+            nose.scale.set(1.2, 0.85, 0.8);
+            nose.position.set(0, -0.02, 0.37);
+            catHeadGroup.add(nose);
+
+            [-0.155, 0.155].forEach((xEye) => {
+                const eyeGroup = new THREE.Group();
+                eyeGroup.position.set(xEye, 0.055, 0.315);
+
+                const eyeball = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 16), eyeMat);
+                eyeball.scale.set(1, 1.08, 0.7);
+                eyeGroup.add(eyeball);
+
+                const shineBig = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 10), whiteSparkleMat);
+                shineBig.position.set(xEye > 0 ? 0.022 : -0.018, 0.026, 0.045);
+                eyeGroup.add(shineBig);
+
+                const shineSmall = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), whiteSparkleMat);
+                shineSmall.position.set(xEye > 0 ? -0.018 : 0.022, -0.02, 0.045);
+                eyeGroup.add(shineSmall);
+
+                catHeadGroup.add(eyeGroup);
+            });
+
+            [-0.25, 0.25].forEach((xBlush) => {
+                const blush = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.055, 12, 10),
+                    new THREE.MeshBasicMaterial({ color: 0xff758f, transparent: true, opacity: 0.55 })
+                );
+                blush.scale.set(1.25, 0.65, 0.4);
+                blush.position.set(xBlush, -0.04, 0.29);
+                catHeadGroup.add(blush);
+            });
+
+            const whiskerMat = clayMat(0x5c4033, 0.5);
+            [-1, 1].forEach((side) => {
+                [-0.08, 0.08].forEach((rotZ, wIdx) => {
+                    const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.005, 0.22, 6), whiskerMat);
+                    whisker.rotation.z = Math.PI / 2 + side * (0.12 + rotZ);
+                    whisker.rotation.y = side * -0.25;
+                    whisker.position.set(side * 0.31, -0.05 - wIdx * 0.035, 0.28);
+                    catHeadGroup.add(whisker);
+                });
+            });
+
+            [-1, 1].forEach((side) => {
+                const earGroup = new THREE.Group();
+                earGroup.position.set(side * 0.24, 0.27, 0.02);
+                earGroup.rotation.z = side * -0.38;
+                earGroup.rotation.x = 0.12;
+
+                const outerEar = new THREE.Mesh(new THREE.ConeGeometry(0.145, 0.26, 16), furOrange);
+                outerEar.scale.set(1, 1, 0.65);
+                outerEar.castShadow = true;
+                earGroup.add(outerEar);
+
+                const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.17, 12), pinkMat);
+                innerEar.scale.set(1, 1, 0.45);
+                innerEar.position.set(0, -0.015, 0.045);
+                earGroup.add(innerEar);
+
+                catHeadGroup.add(earGroup);
+            });
+
+            // Mũ Noel lệch siêu cưng
+            const hatGroup = new THREE.Group();
+            hatGroup.position.set(0.07, 0.34, 0.02);
+            hatGroup.rotation.z = -0.22;
+            hatGroup.rotation.x = -0.12;
+
+            const hatBrim = new THREE.Mesh(new THREE.TorusGeometry(0.155, 0.048, 12, 22), furCream);
+            hatBrim.rotation.x = Math.PI / 2;
+            hatGroup.add(hatBrim);
+
+            const hatCone = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.34, 18), redHatMat);
+            hatCone.position.y = 0.16;
+            hatCone.rotation.z = -0.22;
+            hatCone.castShadow = true;
+            hatGroup.add(hatCone);
+
+            const pomPom = new THREE.Mesh(new THREE.SphereGeometry(0.068, 12, 12), furCream);
+            pomPom.position.set(0.08, 0.32, 0);
+            hatGroup.add(pomPom);
+            catHeadGroup.add(hatGroup);
+
+            // Quả châu đồ chơi trước chân mèo
+            toyBaubleGroup = new THREE.Group();
+            toyBaubleGroup.position.set(-0.28, 0.11, 0.78);
+            const toySphere = new THREE.Mesh(new THREE.SphereGeometry(0.10, 18, 18), shinyMat(0xff477e, 0.15, 0.65));
+            toySphere.castShadow = true;
+            toyBaubleGroup.add(toySphere);
+            const toyStripe = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.012, 8, 20), shinyMat(0xffd166, 0.2, 0.8));
+            toyBaubleGroup.add(toyStripe);
+            catRoot.add(toyBaubleGroup);
+
+            catRoot.traverse((child) => {
+                if (child.isMesh) {
+                    child.userData.isCat = true;
+                    catClickableMeshes.push(child);
+                }
+            });
+
+            scene.add(catRoot);
+        }
+
+        function showFloatingToastAtWorldPos(worldVec, text) {
+            const layer = document.getElementById('toast-layer');
+            const proj = worldVec.clone().project(camera);
+            if (proj.z > 1) return;
+
+            const x = (proj.x * 0.5 + 0.5) * window.innerWidth;
+            const y = (-(proj.y * 0.5) + 0.5) * window.innerHeight;
+
+            const el = document.createElement('div');
+            el.className = 'floating-toast fixed px-3 py-1 rounded-full bg-amber-50/95 text-stone-800 font-bold text-xs sm:text-sm shadow-lg border border-amber-300 whitespace-nowrap';
+            el.style.left = `${Math.min(Math.max(x, 65), window.innerWidth - 65)}px`;
+            el.style.top = `${Math.min(Math.max(y, 55), window.innerHeight - 95)}px`;
+            el.textContent = text;
+
+            layer.appendChild(el);
+            setTimeout(() => {
+                if (el.parentNode) el.parentNode.removeChild(el);
+            }, 1850);
+        }
+
+        // Tương tác mèo con: chỉ hiện bong bóng nhỏ gọn "mewo mewo", phát tiếng meow, nhảy nhẹ & vờn quả châu/tàu
+        function triggerCatInteraction() {
+            catState.isJumping = true;
+            catState.jumpTime = 0;
+            catState.playBaubleVel = 6.5;
+
+            SoundFX.playMeow();
+
+            const worldHeadPos = new THREE.Vector3();
+            catHeadGroup.getWorldPosition(worldHeadPos);
+            worldHeadPos.y += 0.48;
+
+            showFloatingToastAtWorldPos(worldHeadPos, 'mewo mewo');
+        }
+
+        // ============================================================================
+        // 10. TƯƠNG TÁC GIAO DIỆN, CHUỘT & CẢM ỨNG
+        // ============================================================================
+        function setupInteractions() {
+            const tooltip = document.getElementById('hover-tooltip');
+            let pointerDownPos = { x: 0, y: 0 };
+
+            renderer.domElement.addEventListener('pointerdown', (e) => {
+                pointerDownPos.x = e.clientX;
+                pointerDownPos.y = e.clientY;
+            });
+
+            renderer.domElement.addEventListener('pointerup', (e) => {
+                const dx = e.clientX - pointerDownPos.x;
+                const dy = e.clientY - pointerDownPos.y;
+                if (Math.hypot(dx, dy) > 8) return;
+
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+
+                // 1. Kiểm tra click vào Mèo Con
+                const catHits = raycaster.intersectObjects(catClickableMeshes, false);
+                if (catHits.length > 0) {
+                    triggerCatInteraction();
+                    return;
+                }
+
+                // 2. Kiểm tra click vào Đoàn tàu gỗ, Người tuyết, Bánh gừng, Quả cầu tuyết hoặc Hộp quà
+                const toyHits = raycaster.intersectObjects(interactiveToyMeshes, false);
+                if (toyHits.length > 0) {
+                    const hitObj = toyHits[0].object;
+                    if (hitObj.userData.toyType) {
+                        interactWithToy(hitObj.userData.toyType);
+                        return;
+                    }
+                    if (hitObj.userData.giftBox) {
+                        interactWithToy(null, hitObj.userData.giftBox);
+                        return;
+                    }
+                }
+            });
+
+            // Hover hiệu ứng con trỏ & Tooltip nhỏ gọn
+            renderer.domElement.addEventListener('pointermove', (e) => {
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                raycaster.setFromCamera(mouse, camera);
+
+                const catHits = raycaster.intersectObjects(catClickableMeshes, false);
+                if (catHits.length > 0) {
+                    renderer.domElement.style.cursor = 'pointer';
+                    tooltip.textContent = '🐾 Mèo con';
+                    tooltip.style.left = `${e.clientX + 14}px`;
+                    tooltip.style.top = `${e.clientY - 12}px`;
+                    tooltip.classList.remove('hidden');
+                    return;
+                }
+
+                const toyHits = raycaster.intersectObjects(interactiveToyMeshes, false);
+                if (toyHits.length > 0) {
+                    const hitObj = toyHits[0].object;
+                    renderer.domElement.style.cursor = 'pointer';
+                    const labels = {
+                        train: '🚂 Đoàn tàu hỏa gỗ',
+                        snowman: '⛄ Người tuyết hộp nhạc',
+                        gingerbread: '🍪 Bánh gừng Gingerbread',
+                        snowglobe: '🔮 Quả cầu tuyết pha lê'
+                    };
+                    tooltip.textContent = labels[hitObj.userData.toyType] || '🎁 Hộp quà Giáng sinh';
+                    tooltip.style.left = `${e.clientX + 14}px`;
+                    tooltip.style.top = `${e.clientY - 12}px`;
+                    tooltip.classList.remove('hidden');
+                    return;
+                }
+
+                renderer.domElement.style.cursor = 'grab';
+                tooltip.classList.add('hidden');
+            });
+
+            // Đèn cây thông
+            const btnLights = document.getElementById('btn-lights');
+            const lightsLabel = document.getElementById('lights-label');
+            const lightsIcon = document.getElementById('lights-icon');
+            btnLights.addEventListener('click', () => {
+                treeLightMode = (treeLightMode + 1) % 3;
+                SoundFX.playSoftChime();
+                if (treeLightMode === 0) {
+                    lightsIcon.textContent = '✨';
+                    lightsLabel.textContent = 'Đèn: Nhấp nháy';
+                    btnLights.className = 'cute-btn px-3.5 py-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-xs sm:text-sm shadow-lg shadow-emerald-600/30 flex items-center gap-1.5';
+                } else if (treeLightMode === 1) {
+                    lightsIcon.textContent = '🌟';
+                    lightsLabel.textContent = 'Đèn: Lung linh';
+                    btnLights.className = 'cute-btn px-3.5 py-2 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/30 flex items-center gap-1.5';
+                } else {
+                    lightsIcon.textContent = '🌙';
+                    lightsLabel.textContent = 'Đèn: Tắt nghỉ';
+                    btnLights.className = 'cute-btn px-3.5 py-2 rounded-2xl bg-stone-700/90 text-stone-200 font-bold text-xs sm:text-sm shadow-md flex items-center gap-1.5';
+                }
+            });
+
+            // Lò sưởi
+            const sliderFire = document.getElementById('slider-fire');
+            const fireValLabel = document.getElementById('fire-val-label');
+            sliderFire.addEventListener('input', (e) => {
+                const raw = parseInt(e.target.value, 10);
+                fireIntensityFactor = raw / 100;
+                const displayPercent = Math.round((raw / 150) * 100);
+                fireValLabel.textContent = raw === 0 ? 'Tắt' : `${displayPercent}%`;
+            });
+
+            // Gọi Mèo
+            document.getElementById('btn-call-cat').addEventListener('click', triggerCatInteraction);
+
+            // Nhạc nền Music Box Giáng Sinh
+            const updateBgmUI = (on) => {
+                const textEl = document.getElementById('bgm-text');
+                const iconEl = document.getElementById('bgm-icon');
+                if (textEl) textEl.textContent = on ? 'Music Box: Bật' : 'Music Box: Tắt';
+                if (iconEl) iconEl.textContent = on ? '🎶' : '🎵';
+            };
+            document.getElementById('btn-bgm').addEventListener('click', () => {
+                updateBgmUI(SoundFX.toggleMusicBox());
+            });
+            document.getElementById('btn-bgm-mobile').addEventListener('click', () => {
+                updateBgmUI(SoundFX.toggleMusicBox());
+            });
+
+            // Bật/Tắt SFX
+            document.getElementById('btn-sound').addEventListener('click', () => {
+                SoundFX.sfxEnabled = !SoundFX.sfxEnabled;
+                document.getElementById('sound-icon').textContent = SoundFX.sfxEnabled ? '🔊' : '🔇';
+                if (SoundFX.sfxEnabled) SoundFX.playSoftChime();
+            });
+
+            // Đặt lại góc nhìn chuẩn
+            const resetCamFn = () => {
+                camera.position.set(6.8, 5.2, 8.6);
+                controls.target.set(0.1, 1.8, 0.0);
+                controls.update();
+                SoundFX.playSoftChime();
+            };
+            document.getElementById('btn-reset-cam').addEventListener('click', resetCamFn);
+            document.getElementById('btn-reset-cam-mobile').addEventListener('click', resetCamFn);
+        }
+
+        // ============================================================================
+        // 11. VÒNG LẶP CHUYỂN ĐỘNG CHÍNH (ANIMATION LOOP)
+        // ============================================================================
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const elapsed = clock.getElapsedTime();
+
+            // 1. Cập nhật điều khiển camera mượt mà
+            if (controls) controls.update();
+
+            // 2. Ngôi sao đỉnh cây & dàn đèn LED 76 bóng nhiều màu êm dịu
+            if (starMesh) {
+                starMesh.rotation.y = Math.sin(elapsed * 1.4) * 0.22;
+                const starPulse = 1.15 + Math.sin(elapsed * 3.2) * 0.2;
+                starMesh.material.emissiveIntensity = treeLightMode === 2 ? 0.22 : starPulse;
+                starGlowLight.intensity = treeLightMode === 2 ? 0.12 : 0.75 * starPulse;
+            }
+
+            fairyLights.forEach((bulb) => {
+                if (treeLightMode === 0) {
+                    const wave = 0.5 + 0.5 * Math.sin(elapsed * bulb.speed + bulb.phase);
+                    bulb.mesh.material.emissiveIntensity = 0.35 + Math.pow(wave, 1.3) * 1.05;
+                    const s = 0.90 + wave * 0.16;
+                    bulb.mesh.scale.set(s, s, s);
+                    bulb.halo.visible = true;
+                    bulb.halo.material.opacity = 0.14 + wave * 0.34;
+                    const hs = 0.16 + wave * 0.10;
+                    bulb.halo.scale.set(hs, hs, 1);
+                } else if (treeLightMode === 1) {
+                    bulb.mesh.material.emissiveIntensity = 1.25;
+                    bulb.mesh.scale.set(1.04, 1.04, 1.04);
+                    bulb.halo.visible = true;
+                    bulb.halo.material.opacity = 0.44;
+                    bulb.halo.scale.set(0.24, 0.24, 1);
+                } else {
+                    bulb.mesh.material.emissiveIntensity = 0.05;
+                    bulb.mesh.scale.set(0.86, 0.86, 0.86);
+                    bulb.halo.visible = false;
+                }
+            });
+
+            treeGlowLights.forEach(( item, idx ) => {
+                if (treeLightMode === 0) {
+                    item.light.intensity = item.baseIntensity * (0.88 + 0.14 * Math.sin(elapsed * 2.8 + idx * 1.7));
+                } else if (treeLightMode === 1) {
+                    item.light.intensity = item.baseIntensity * 1.05;
+                } else {
+                    item.light.intensity = 0;
+                }
+            });
+
+            // 3. Đoàn Tàu Hỏa Gỗ chạy vòng tròn quanh gốc cây ngay từ đầu & nhả khói bông gòn trắng
+            if (trainSystem.trainGroup) {
+                if (trainSystem.boostTimer > 0) {
+                    trainSystem.boostTimer = Math.max(0, trainSystem.boostTimer - dt);
+                }
+                const speedMult = trainSystem.boostTimer > 0 ? 1.75 : 1.0;
+                trainSystem.angle += dt * trainSystem.baseSpeed * speedMult;
+
+                // Hiệu ứng nảy nhẹ khi người dùng click vào đoàn tàu
+                if (trainSystem.bounceVel !== 0 || trainSystem.bounceY > 0) {
+                    trainSystem.bounceY += trainSystem.bounceVel * dt;
+                    trainSystem.bounceVel -= 12.0 * dt;
+                    if (trainSystem.bounceY <= 0) {
+                        trainSystem.bounceY = 0;
+                        trainSystem.bounceVel = 0;
+                    }
+                }
+
+                const R = trainSystem.trackRadius;
+                const placeCarOnTrack = (car, angleOffset) => {
+                    const a = trainSystem.angle - angleOffset;
+                    car.position.set(Math.cos(a) * R, trainSystem.bounceY, Math.sin(a) * R);
+                    car.rotation.y = -a;
+                    car.rotation.z = Math.sin(elapsed * 14 + angleOffset * 5) * 0.025;
+                };
+
+                placeCarOnTrack(trainSystem.engineCar, 0);
+                placeCarOnTrack(trainSystem.wagon1, 0.30);
+                placeCarOnTrack(trainSystem.wagon2, 0.56);
+
+                trainSystem.wheels.forEach((w) => {
+                    w.rotation.x += dt * 7.5 * speedMult;
+                });
+
+                trainSystem.engineCar.getWorldPosition(trainSystem.engineWorldPos);
+
+                // Nhả khói bông gòn trắng tròn trĩnh bay lên đều đặn
+                trainSystem.smokeTimer += dt * speedMult;
+                if (trainSystem.smokeTimer > 0.28) {
+                    trainSystem.smokeTimer = 0;
+                    spawnTrainCottonSmoke();
+                }
+            }
+
+            // Cập nhật các cụm khói bông gòn trắng bay lên rồi tan dần
+            for (let i = trainSystem.smokePuffs.length - 1; i >= 0; i--) {
+                const sp = trainSystem.smokePuffs[i];
+                sp.life += dt;
+                const p = sp.life / sp.maxLife;
+                if (p >= 1) {
+                    scene.remove(sp.mesh);
+                    sp.mesh.geometry.dispose();
+                    sp.mesh.material.dispose();
+                    trainSystem.smokePuffs.splice(i, 1);
+                } else {
+                    sp.mesh.position.y += sp.vy * dt;
+                    sp.mesh.position.x += sp.driftX * dt;
+                    sp.mesh.position.z += sp.driftZ * dt;
+                    const s = 0.7 + p * 1.55;
+                    sp.mesh.scale.set(s, s * 0.9, s);
+                    sp.mesh.material.opacity = (1 - p) * 0.85;
+                }
+            }
+
+            // 4. Cập nhật các đồ chơi mở sẵn (Người tuyết hộp nhạc, Bánh gừng nhảy múa, Quả cầu tuyết & Hộp quà)
+            if (openToys.snowman) {
+                const sm = openToys.snowman;
+                if (sm.spinBoost > 1) sm.spinBoost = Math.max(1, sm.spinBoost - dt * 0.75);
+                sm.spinner.rotation.y += dt * 1.6 * sm.spinBoost;
+                sm.spinner.rotation.z = Math.sin(elapsed * 3.0) * 0.06;
+
+                if (sm.bounceVel !== 0 || sm.bounceY > 0) {
+                    sm.bounceY += sm.bounceVel * dt;
+                    sm.bounceVel -= 13.0 * dt;
+                    if (sm.bounceY <= 0) { sm.bounceY = 0; sm.bounceVel = 0; }
+                    sm.group.position.y = 0.11 + sm.bounceY;
+                }
+            }
+
+            if (openToys.gingerbread) {
+                const gb = openToys.gingerbread;
+                if (gb.jumpBoost > 1) gb.jumpBoost = Math.max(1, gb.jumpBoost - dt * 0.85);
+                const bounce = Math.abs(Math.sin(elapsed * 5.0 * gb.jumpBoost));
+                gb.dancer.position.y = 0.05 + bounce * 0.13 * gb.jumpBoost;
+                gb.dancer.rotation.z = Math.sin(elapsed * 5.0) * 0.14;
+                gb.leftArm.rotation.z = 0.85 + Math.sin(elapsed * 10) * 0.45;
+                gb.rightArm.rotation.z = -0.85 - Math.sin(elapsed * 10) * 0.45;
+            }
+
+            if (openToys.snowglobe) {
+                const sg = openToys.snowglobe;
+                if (sg.swirlBoost > 1) sg.swirlBoost = Math.max(1, sg.swirlBoost - dt * 0.75);
+                sg.flakesGroup.rotation.y += dt * 1.8 * sg.swirlBoost;
+                sg.innerStar.rotation.y -= dt * 2.2;
+                sg.globeLight.intensity = 0.65 + Math.sin(elapsed * 3.5) * 0.25;
+
+                if (sg.bounceVel !== 0 || sg.bounceY > 0) {
+                    sg.bounceY += sg.bounceVel * dt;
+                    sg.bounceVel -= 13.0 * dt;
+                    if (sg.bounceY <= 0) { sg.bounceY = 0; sg.bounceVel = 0; }
+                    sg.group.position.y = 0.11 + sg.bounceY;
+                }
+            }
+
+            decoGiftBoxes.forEach((gb) => {
+                if (gb.bounceVel !== 0 || gb.bounceY > 0) {
+                    gb.bounceY += gb.bounceVel * dt;
+                    gb.bounceVel -= 14.0 * dt;
+                    if (gb.bounceY <= 0) {
+                        gb.bounceY = 0;
+                        gb.bounceVel = 0;
+                    }
+                    gb.root.position.y = gb.baseY + gb.bounceY;
+                }
+            });
+
+            // 5. Ánh lửa Lò sưởi & Tuyết rơi ngoài cửa sổ
+            const flicker =
+                Math.sin(elapsed * 8.5) * 0.14 +
+                Math.sin(elapsed * 14.3) * 0.09 +
+                Math.cos(elapsed * 21.1) * 0.05;
+
+            const activeFire = Math.max(0, fireIntensityFactor);
+            fireMainLight.intensity = activeFire > 0.02 ? (2.15 + flicker * 1.4) * activeFire : 0;
+            fireMainLight.position.x = -2.55 + Math.sin(elapsed * 9.0) * 0.04;
+            fireMainLight.position.y = 1.15 + Math.cos(elapsed * 11.0) * 0.04;
+            fireFillLight.intensity = activeFire > 0.02 ? (0.95 + flicker * 0.5) * activeFire : 0;
+
+            fireParticles.forEach((fp) => {
+                if (activeFire <= 0.02) {
+                    fp.mesh.visible = false;
+                    return;
+                }
+                fp.mesh.visible = true;
+                fp.progress += dt * fp.speed * (0.7 + activeFire * 0.45);
+                if (fp.progress >= 1) fp.progress -= 1;
+
+                const p = fp.progress;
+                const heightScale = Math.min(1.35, 0.55 + activeFire * 0.65);
+                fp.mesh.position.y = 0.35 + p * fp.maxHeight * heightScale;
+                fp.mesh.position.x = fp.baseX + Math.sin(elapsed * 7 + fp.swayPhase + p * 4) * 0.07;
+                fp.mesh.position.z = fp.baseZ + Math.cos(elapsed * 6 + fp.swayPhase) * 0.08;
+
+                const sizeCurve = Math.sin(p * Math.PI) * fp.initScale * (0.65 + activeFire * 0.45);
+                fp.mesh.scale.set(
+                    Math.max(0.01, sizeCurve),
+                    Math.max(0.01, sizeCurve * 1.35),
+                    Math.max(0.01, sizeCurve)
+                );
+                fp.mesh.rotation.y += dt * 2.5;
+                fp.mesh.material.opacity = (1 - p * 0.85) * 0.9;
+            });
+
+            emberParticles.forEach((ep) => {
+                if (activeFire <= 0.05) {
+                    ep.mesh.visible = false;
+                    return;
+                }
+                ep.mesh.visible = true;
+                ep.progress += dt * ep.speed;
+                if (ep.progress >= 1) ep.progress -= 1;
+                const p = ep.progress;
+                ep.mesh.position.set(
+                    ep.baseX + Math.sin(elapsed * 4 + p * 6) * 0.12,
+                    0.4 + p * 1.25 * activeFire,
+                    ep.baseZ + Math.cos(elapsed * 3 + p * 5) * 0.14
+                );
+                ep.mesh.material.opacity = (1 - p) * 0.9;
+            });
+
+            if (snowSystem) {
+                const posArr = snowSystem.geometry.attributes.position.array;
+                const { speeds, winX } = snowSystem.userData;
+                for (let i = 0; i < speeds.length; i++) {
+                    const sp = speeds[i];
+                    posArr[i * 3 + 1] -= sp.vy * dt;
+                    posArr[i * 3] += Math.sin(elapsed * 1.4 + sp.swayOffset) * sp.swayAmp * dt;
+                    if (posArr[i * 3 + 1] < 1.3) {
+                        posArr[i * 3 + 1] = 4.9;
+                        posArr[i * 3] = winX + (Math.random() - 0.5) * 4.0;
+                    }
+                }
+                snowSystem.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // 6. Chuyển động của Mèo Con (Thở phập phồng, vẫy đuôi, dõi đầu nhìn đoàn tàu & giơ chân vờn tàu khi đi ngang)
+            if (catRoot) {
+                const breath = Math.sin(elapsed * 2.6);
+                catBodyGroup.scale.set(1 + breath * 0.022, 1 + breath * 0.032, 1 + breath * 0.015);
+
+                const isTrainNear = catRoot.position.distanceTo(trainSystem.engineWorldPos) < 1.42;
+                const tailSpeed = (catState.isJumping || isTrainNear) ? 10.0 : 3.2;
+                const tailAmp = (catState.isJumping || isTrainNear) ? 0.45 : 0.28;
+                catTailGroup.rotation.y = Math.sin(elapsed * tailSpeed) * tailAmp;
+                catTailGroup.rotation.x = 0.18 + Math.cos(elapsed * 2.1) * 0.08;
+
+                // Luôn chăm chú ngoái đầu dõi theo đoàn tàu hỏa chạy quanh gốc cây
+                const localTrainPos = catRoot.worldToLocal(trainSystem.engineWorldPos.clone());
+                const targetYaw = THREE.MathUtils.clamp(Math.atan2(localTrainPos.x, localTrainPos.z), -0.95, 0.95);
+                const horizDist = Math.hypot(localTrainPos.x, localTrainPos.z);
+                const targetPitch = THREE.MathUtils.clamp(0.22 - Math.atan2(localTrainPos.y - 0.45, horizDist), -0.2, 0.35);
+
+                catHeadGroup.rotation.y = THREE.MathUtils.lerp(catHeadGroup.rotation.y, targetYaw, 1 - Math.pow(0.01, dt));
+                catHeadGroup.rotation.x = THREE.MathUtils.lerp(catHeadGroup.rotation.x, targetPitch, 1 - Math.pow(0.01, dt));
+                catHeadGroup.rotation.z = THREE.MathUtils.lerp(catHeadGroup.rotation.z, -targetYaw * 0.22, 0.1);
+
+                // Giơ chân vờn khi đoàn tàu chạy ngang qua sát mặt
+                if (horizDist < 1.32 && !catState.isJumping) {
+                    const wave = Math.sin(elapsed * 11);
+                    catPawLeftGroup.position.y = 0.11 + Math.max(0, wave) * 0.18;
+                    catPawLeftGroup.position.z = 0.48 + Math.max(0, wave) * 0.14;
+                    catBodyGroup.position.y = Math.abs(Math.sin(elapsed * 5.5)) * 0.035;
+                } else if (!catState.isJumping) {
+                    catPawLeftGroup.position.y = THREE.MathUtils.lerp(catPawLeftGroup.position.y, 0.11, 0.15);
+                    catPawLeftGroup.position.z = THREE.MathUtils.lerp(catPawLeftGroup.position.z, 0.48, 0.15);
+                    catBodyGroup.position.y = THREE.MathUtils.lerp(catBodyGroup.position.y, 0, 0.15);
+                }
+
+                // Hoạt ảnh nhảy nhẹ vui vẻ khi click vào mèo hoặc bấm Gọi Mèo
+                if (catState.isJumping) {
+                    catState.jumpTime += dt;
+                    const t = catState.jumpTime / catState.jumpDuration;
+                    if (t >= 1) {
+                        catState.isJumping = false;
+                        catRoot.position.y = 0.12;
+                        catRoot.rotation.x = 0;
+                        catPawRightGroup.position.set(-0.22, 0.11, 0.48);
+                    } else {
+                        const hopWave = Math.sin(t * Math.PI);
+                        catRoot.position.y = 0.12 + hopWave * 0.32;
+                        catRoot.rotation.x = -Math.sin(t * Math.PI * 2) * 0.10;
+                        catPawRightGroup.position.y = 0.11 + Math.abs(Math.sin(t * Math.PI * 2)) * 0.20;
+                        catPawRightGroup.position.z = 0.48 + Math.sin(t * Math.PI) * 0.15;
+                    }
+                }
+
+                if (Math.abs(catState.playBaubleVel) > 0.01) {
+                    catState.playBaubleAngle += catState.playBaubleVel * dt;
+                    catState.playBaubleVel *= Math.pow(0.18, dt);
+                    toyBaubleGroup.position.x = -0.28 - Math.sin(catState.playBaubleAngle) * 0.18;
+                    toyBaubleGroup.position.z = 0.78 + (1 - Math.cos(catState.playBaubleAngle)) * 0.12;
+                    toyBaubleGroup.rotation.z = catState.playBaubleAngle * 1.6;
+                    toyBaubleGroup.rotation.x = catState.playBaubleAngle;
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        window.onload = function () {
+            initScene();
+            animate();
+        };
+    </script>
+</body>
+</html>
